@@ -8523,7 +8523,8 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
   const [filTipo,setFilTipo]=useState("TODOS");
   const [filTurno,setFilTurno]=useState("TODOS");
   const [busqueda,setBusqueda]=useState("");
-  const [colectasArmadasHoy,setColectasArmadasHoy]=useState([]);
+  const [colectasArmadasAll,setColectasArmadasAll]=useState([]); // armadas (últimas 300), cualquier fecha
+  const colectasArmadasHoy=useMemo(()=>colectasArmadasAll.filter(c=>c.fechaArmado===fecha),[colectasArmadasAll,fecha]);
   const [controladorSel,setControladorSel]=useState(null); // sticky por sesión
 
   const [camara,setCamara]=useState(false);
@@ -8575,7 +8576,11 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
   const prepFlex=flexFecha.filter(e=>e.preparado).length;
 
   // Colectas pendientes de armar, ordenadas por fecha (más antiguas primero) para monitorear demoras
-  const colectasOrdenadas=useMemo(()=>[...colectas].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")),[colectas]);
+  // Fecha de despacho de la colecta (viene de "Despachar:" en la etiqueta). Las de fecha anterior a hoy ya no son pendientes.
+  const cfDesp=c=>c.fecha||c.fechaArmado||"";
+  const hoyReal=fechaHoy();
+  const colectasVig=useMemo(()=>colectas.filter(c=>!cfDesp(c)||cfDesp(c)>=hoyReal),[colectas,hoyReal]);
+  const colectasOrdenadas=useMemo(()=>[...colectasVig].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")),[colectasVig]);
 
   // Auto-expirar colectas sin registro: si pasaron 48hs desde loteImportacion y siguen pendientes → marcar sin_registro en Firestore
   const LIMITE_COLECTA_MS=48*60*60*1000;
@@ -8593,7 +8598,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
   useEffect(()=>{
     if(!fecha)return;
     const q=query(collection(db,"colectas"),where("estado","==","armada"),limit(300));
-    const unsub=onSnapshot(q,snap=>setColectasArmadasHoy(snap.docs.map(d=>({id:d.id,...d.data(),_isColecta:true})).filter(c=>c.fechaArmado===fecha)),err=>console.error("colectasArmadas:",err));
+    const unsub=onSnapshot(q,snap=>setColectasArmadasAll(snap.docs.map(d=>({id:d.id,...d.data(),_isColecta:true}))),err=>console.error("colectasArmadas:",err));
     return()=>unsub();
   },[fecha]);
 
@@ -9160,14 +9165,19 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
 
           {/* ── Barra de resumen (Opción B) ─────────────────────────────── */}
           {(()=>{
-            const colTotal=colectas.length+colectasArmadasHoy.length;
-            const colArm=colectasArmadasHoy.length;
-            const colPend=colectas.length;
+            // Colectas por fecha de despacho: las del día seleccionado y las de días posteriores
+            const colDiaPend=colectasVig.filter(c=>cfDesp(c)===fecha).length;
+            const colDiaArm=colectasArmadasAll.filter(c=>cfDesp(c)===fecha).length;
+            const colDiaTot=colDiaPend+colDiaArm;
+            const colProxPend=colectasVig.filter(c=>cfDesp(c)>fecha).length;
+            const colProxArm=colectasArmadasAll.filter(c=>cfDesp(c)>fecha).length;
+            const colProxTot=colProxPend+colProxArm;
             const flexPend=flexFecha.filter(e=>!e.preparado).length;
             const noflexPend=deFecha.filter(e=>!e.preparado).length;
             const pctFlex=flexFecha.length>0?Math.round(prepFlex/flexFecha.length*100):0;
             const pctNoFlex=deFecha.length>0?Math.round(prepNoflex/deFecha.length*100):0;
-            const pctCol=colTotal>0?Math.round(colArm/colTotal*100):0;
+            const pctCol=colDiaTot>0?Math.round(colDiaArm/colDiaTot*100):0;
+            const pctColProx=colProxTot>0?Math.round(colProxArm/colProxTot*100):0;
             const hoyStr=new Date().toISOString().split("T")[0];
             const otrPendStat=otrosPedidos.filter(p=>["en_expedicion","por_preparar"].includes(p.estado));
             const otrPrepStat=otrosPedidos.filter(p=>p.estado==="preparado"&&p.armadoTs&&p.armadoTs.startsWith(hoyStr));
@@ -9177,21 +9187,22 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
               {label:"Total",pend:total-preparados,arm:preparados,tot:total,pct,color:"#6366f1",bar:"#6366f1",onClick:()=>{setFilLog("TODOS");setFilTipo("TODOS");}},
               {label:"FLEX",pend:flexPend,arm:prepFlex,tot:flexFecha.length,pct:pctFlex,color:"#84cc16",bar:"#84cc16",onClick:()=>{setFilLog("TODOS");setFilTipo("FLEX");}},
               {label:"NO FLEX",pend:noflexPend,arm:prepNoflex,tot:deFecha.length,pct:pctNoFlex,color:"#38bdf8",bar:"#38bdf8",onClick:()=>{setFilLog("TODOS");setFilTipo("NOFLEX");}},
-              {label:"📋 Colectas",pend:colPend,arm:colArm,tot:colTotal,pct:pctCol,color:"#a78bfa",bar:"#a78bfa",onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
+              {label:"📋 Colectas del día",pend:colDiaPend,arm:colDiaArm,tot:colDiaTot,pct:pctCol,color:"#a78bfa",bar:"#a78bfa",porArmadas:true,onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
+              {label:"📋 Colectas próx. días",pend:colProxPend,arm:colProxArm,tot:colProxTot,pct:pctColProx,color:"#c4b5fd",bar:"#c4b5fd",porArmadas:true,onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
               {label:"🏪 Otros",pend:otrPendStat.length,arm:otrPrepStat.length,tot:otrTotal,pct:pctOtr,color:"#1D9E75",bar:"#1D9E75",onClick:()=>{setFilLog("__OTROS__");setFilTipo("TODOS");}},
             ];
-            const activeBar=(filLog==="__OTROS__")?4:(filLog==="__COLECTAS__")?3:(filTipo==="FLEX")?1:(filTipo==="NOFLEX")?2:-1;
+            const activeBar=(filLog==="__OTROS__")?5:(filLog==="__COLECTAS__")?3:(filTipo==="FLEX")?1:(filTipo==="NOFLEX")?2:-1;
             return(
               <div style={{...S.card,padding:"0",marginBottom:"0.75rem",overflow:"hidden"}}>
-                <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)"}}>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)"}}>
                   {cols.map((c,i)=>(
-                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",borderRight:i<4?"1px solid #1a1f2e":"none",position:"relative",cursor:"pointer",background:activeBar===i?"#12172a":"transparent",transition:"background .15s"}}>
+                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",borderRight:i<5?"1px solid #1a1f2e":"none",position:"relative",cursor:"pointer",background:activeBar===i?"#12172a":"transparent",transition:"background .15s"}}>
                       <div style={{fontSize:"0.55rem",color:activeBar===i?c.color:"#6b7280",textTransform:"uppercase",fontWeight:700,letterSpacing:".05em",marginBottom:"2px"}}>{c.label}{activeBar===i&&" ▾"}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:"4px"}}>
-                        <span style={{fontSize:"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.pend}</span>
-                        <span style={{fontSize:"0.58rem",color:"#4b5563"}}>pend</span>
+                        <span style={{fontSize:"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.porArmadas?c.arm+"/"+c.tot:c.pend}</span>
+                        <span style={{fontSize:"0.58rem",color:"#4b5563"}}>{c.porArmadas?"armadas":"pend"}</span>
                       </div>
-                      <div style={{fontSize:"0.62rem",color:"#6b7280",marginTop:"1px"}}>{c.arm}/{c.tot} arm.</div>
+                      <div style={{fontSize:"0.62rem",color:"#6b7280",marginTop:"1px"}}>{c.porArmadas?c.pend+" pendientes":c.arm+"/"+c.tot+" arm."}</div>
                       <div style={{marginTop:"5px",height:"3px",background:"#1a1f2e",borderRadius:"2px",overflow:"hidden"}}>
                         <div style={{width:c.pct+"%",height:"100%",background:c.bar,borderRadius:"2px",transition:"width .3s"}}/>
                       </div>
@@ -9371,7 +9382,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
             <button onClick={()=>{setFilTipo("NOFLEX");if(filLog==="__COLECTAS__")setFilLog("TODOS");}} style={S.btnSm(filTipo==="NOFLEX","#6366f1")}>NO FLEX</button>
             <span style={{color:"#4b5563",fontSize:"0.68rem",marginLeft:"4px"}}>
               {filLog==="__COLECTAS__"
-                ?(colectas.length+colectasArmadasHoy.length)+" colectas"
+                ?(colectasVig.length+colectasArmadasHoy.length)+" colectas"
                 :filLog==="__OTROS__"
                   ?otrosPedidos.length+" otros"
                   :filtrados.length+" pedidos"}
