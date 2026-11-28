@@ -3032,6 +3032,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
   const [editId,setEditId]=useState(null);
   const [filtroEstado,setFiltroEstado]=useState("pendiente");
   const [filtroTipo,setFiltroTipo]=useState("todos");
+  const [busqPV,setBusqPV]=useState("");
   const [saving,setSaving]=useState(false);
   const [err,setErr]=useState("");
   const [ordenEncontrada,setOrdenEncontrada]=useState(null);
@@ -3321,7 +3322,13 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
     await deleteDoc(doc(db,"postventa",caso.id));
   };
 
+  // Con texto en el buscador se busca en TODOS los casos (sin importar estado ni tipo)
+  const qPV=norm(busqPV.trim());
   const casosFiltrados=casos.filter(c=>{
+    if(qPV){
+      const texto=norm(Object.values(c).filter(v=>typeof v==="string"||typeof v==="number").join(" "));
+      return qPV.split(/\s+/).every(w=>texto.includes(w));
+    }
     if(filtroEstado!=="todos"&&c.estado!==filtroEstado)return false;
     if(filtroTipo!=="todos"&&c.tipoIncidente!==filtroTipo)return false;
     return true;
@@ -3643,6 +3650,12 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
 
       {/* Filtros */}
       {modo==="lista"&&(
+        <div style={{display:"flex",gap:"6px",marginBottom:"0.6rem",alignItems:"center"}}>
+          <input value={busqPV} onChange={ev=>setBusqPV(ev.target.value)} placeholder="🔍 Buscar por caso, orden, cliente, descripción, armador…" style={{...S.input,flex:1,padding:"0.5rem 0.8rem",fontSize:"0.85rem"}}/>
+          {busqPV&&<button onClick={()=>setBusqPV("")} style={{...S.btnSm(false,"#6b7280"),fontSize:"0.8rem"}}>✕ Limpiar</button>}
+        </div>
+      )}
+      {modo==="lista"&&!busqPV&&(
         <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"0.75rem"}}>
           {[{k:"todos",l:"Todos"},{k:"pendiente",l:"Pendientes"},{k:"resuelto",l:"Resueltos"}].map(o=>(
             <button key={o.k} onClick={()=>setFiltroEstado(o.k)} style={{...S.btnSm(filtroEstado===o.k,"#6366f1"),fontSize:"0.72rem"}}>{o.l}</button>
