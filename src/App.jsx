@@ -8582,25 +8582,24 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
   const colectasVig=useMemo(()=>colectas.filter(c=>!cfDesp(c)||cfDesp(c)>=hoyReal),[colectas,hoyReal]);
   const colectasOrdenadas=useMemo(()=>[...colectasVig].sort((a,b)=>(a.fecha||"").localeCompare(b.fecha||"")),[colectasVig]);
 
-  // Auto-expirar colectas sin registro: si pasaron 48hs desde loteImportacion y siguen pendientes → marcar sin_registro en Firestore
-  const LIMITE_COLECTA_MS=48*60*60*1000;
-  useEffect(()=>{
-    const ahora=Date.now();
-    colectas.forEach(c=>{
-      if(!c.loteImportacion)return;
-      if((ahora-new Date(c.loteImportacion).getTime())>LIMITE_COLECTA_MS){
-        updateDoc(doc(db,"colectas",c.id),{estado:"sin_registro"}).catch(()=>{});
-      }
-    });
-  },[colectas]);
-
-  // Colectas armadas en la fecha seleccionada (listener local, para mostrar en el listado)
+  // Colectas armadas: se piden por fecha (sin límite arbitrario) para que el conteo del tablero sea exacto.
+  //  A) las de despacho en la fecha seleccionada o posterior (para "del día" y "próx. días")
+  //  B) las armadas en la fecha seleccionada (para el listado)
+  const [colArmA,setColArmA]=useState([]);
+  const [colArmB,setColArmB]=useState([]);
   useEffect(()=>{
     if(!fecha)return;
-    const q=query(collection(db,"colectas"),where("estado","==","armada"),limit(300));
-    const unsub=onSnapshot(q,snap=>setColectasArmadasAll(snap.docs.map(d=>({id:d.id,...d.data(),_isColecta:true}))),err=>console.error("colectasArmadas:",err));
-    return()=>unsub();
+    const qa=query(collection(db,"colectas"),where("fecha",">=",fecha));
+    const ua=onSnapshot(qa,snap=>setColArmA(snap.docs.map(d=>({id:d.id,...d.data(),_isColecta:true})).filter(c=>c.estado==="armada")),err=>console.error("colectasArmadasA:",err));
+    const qb=query(collection(db,"colectas"),where("fechaArmado","==",fecha));
+    const ub=onSnapshot(qb,snap=>setColArmB(snap.docs.map(d=>({id:d.id,...d.data(),_isColecta:true})).filter(c=>c.estado==="armada")),err=>console.error("colectasArmadasB:",err));
+    return()=>{ua();ub();};
   },[fecha]);
+  useEffect(()=>{
+    const m=new Map();
+    [...colArmA,...colArmB].forEach(c=>m.set(c.id,c));
+    setColectasArmadasAll([...m.values()]);
+  },[colArmA,colArmB]);
 
   // Cómputos por logística para las cards de resumen
   const statsPorLog=useMemo(()=>{
@@ -9544,7 +9543,6 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
             if((filLog!=="TODOS"&&filLog!=="__COLECTAS__")||filTipo==="FLEX")return null;
             const ahora=Date.now();
             const pendientes=colectasOrdenadas.filter(c=>{
-              if(c.loteImportacion&&(ahora-new Date(c.loteImportacion).getTime())>LIMITE_COLECTA_MS)return false;
               if(busqueda){const s=norm(busqueda);return norm(c.destinatario||"").includes(s)||(c.nroSeguimiento||"").includes(s);}
               return true;
             });
