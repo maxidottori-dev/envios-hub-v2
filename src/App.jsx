@@ -9183,7 +9183,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
             const otrTotal=otrPendStat.length+otrPrepStat.length;
             const pctOtr=otrTotal>0?Math.round(otrPrepStat.length/otrTotal*100):0;
             const cols=[
-              {label:"Total",pend:total-preparados,arm:preparados,tot:total,pct,color:"#6366f1",bar:"#6366f1",onClick:()=>{setFilLog("TODOS");setFilTipo("TODOS");}},
+              {label:"Total general",big:true,pend:total-preparados+colDiaPend+otrPendStat.length,arm:preparados+colDiaArm+otrPrepStat.length,tot:total+colDiaTot+otrTotal,pct:(total+colDiaTot+otrTotal)>0?Math.round((preparados+colDiaArm+otrPrepStat.length)/(total+colDiaTot+otrTotal)*100):0,color:"#6366f1",bar:"#6366f1",onClick:()=>{setFilLog("TODOS");setFilTipo("TODOS");}},
               {label:"FLEX",pend:flexPend,arm:prepFlex,tot:flexFecha.length,pct:pctFlex,color:"#84cc16",bar:"#84cc16",onClick:()=>{setFilLog("TODOS");setFilTipo("FLEX");}},
               {label:"NO FLEX",pend:noflexPend,arm:prepNoflex,tot:deFecha.length,pct:pctNoFlex,color:"#38bdf8",bar:"#38bdf8",onClick:()=>{setFilLog("TODOS");setFilTipo("NOFLEX");}},
               {label:"📋 Colectas del día",pend:colDiaPend,arm:colDiaArm,tot:colDiaTot,pct:pctCol,color:"#a78bfa",bar:"#a78bfa",onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
@@ -9193,15 +9193,15 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
             const activeBar=(filLog==="__OTROS__")?5:(filLog==="__COLECTAS__")?3:(filTipo==="FLEX")?1:(filTipo==="NOFLEX")?2:-1;
             return(
               <div style={{...S.card,padding:"0",marginBottom:"0.75rem",overflow:"hidden"}}>
-                <div style={{display:"grid",gridTemplateColumns:"repeat(6,1fr)"}}>
+                <div style={{display:"grid",gridTemplateColumns:"1.6fr repeat(5,1fr)"}}>
                   {cols.map((c,i)=>(
                     <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",borderRight:i<5?"1px solid #1a1f2e":"none",position:"relative",cursor:"pointer",background:activeBar===i?"#12172a":"transparent",transition:"background .15s"}}>
                       <div style={{fontSize:"0.55rem",color:activeBar===i?c.color:"#6b7280",textTransform:"uppercase",fontWeight:700,letterSpacing:".05em",marginBottom:"2px"}}>{c.label}{activeBar===i&&" ▾"}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:"4px"}}>
-                        <span style={{fontSize:"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.porArmadas?c.arm+"/"+c.tot:c.pend}</span>
+                        <span style={{fontSize:c.big?"2.8rem":"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.pend}</span>
                         <span style={{fontSize:"0.58rem",color:"#4b5563"}}>{c.porArmadas?"armadas":"pend"}</span>
                       </div>
-                      <div style={{fontSize:"0.62rem",color:"#6b7280",marginTop:"1px"}}>{c.porArmadas?c.pend+" pendientes":c.arm+"/"+c.tot+" arm."}</div>
+                      <div style={{fontSize:c.big?"0.9rem":"0.62rem",color:c.big?"#9ca3af":"#6b7280",marginTop:"1px"}}>{c.arm}/{c.tot} arm.</div>
                       <div style={{marginTop:"5px",height:"3px",background:"#1a1f2e",borderRadius:"2px",overflow:"hidden"}}>
                         <div style={{width:c.pct+"%",height:"100%",background:c.bar,borderRadius:"2px",transition:"width .3s"}}/>
                       </div>
