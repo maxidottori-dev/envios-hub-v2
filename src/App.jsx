@@ -9187,8 +9187,8 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
               {label:"Total",pend:total-preparados,arm:preparados,tot:total,pct,color:"#6366f1",bar:"#6366f1",onClick:()=>{setFilLog("TODOS");setFilTipo("TODOS");}},
               {label:"FLEX",pend:flexPend,arm:prepFlex,tot:flexFecha.length,pct:pctFlex,color:"#84cc16",bar:"#84cc16",onClick:()=>{setFilLog("TODOS");setFilTipo("FLEX");}},
               {label:"NO FLEX",pend:noflexPend,arm:prepNoflex,tot:deFecha.length,pct:pctNoFlex,color:"#38bdf8",bar:"#38bdf8",onClick:()=>{setFilLog("TODOS");setFilTipo("NOFLEX");}},
-              {label:"📋 Colectas del día",pend:colDiaPend,arm:colDiaArm,tot:colDiaTot,pct:pctCol,color:"#a78bfa",bar:"#a78bfa",porArmadas:true,onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
-              {label:"📋 Colectas próx. días",pend:colProxPend,arm:colProxArm,tot:colProxTot,pct:pctColProx,color:"#c4b5fd",bar:"#c4b5fd",porArmadas:true,onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
+              {label:"📋 Colectas del día",pend:colDiaPend,arm:colDiaArm,tot:colDiaTot,pct:pctCol,color:"#a78bfa",bar:"#a78bfa",onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
+              {label:"📋 Colectas próx. días",pend:colProxPend,arm:colProxArm,tot:colProxTot,pct:pctColProx,color:"#c4b5fd",bar:"#c4b5fd",onClick:()=>{setFilLog("__COLECTAS__");setFilTipo("TODOS");}},
               {label:"🏪 Otros",pend:otrPendStat.length,arm:otrPrepStat.length,tot:otrTotal,pct:pctOtr,color:"#1D9E75",bar:"#1D9E75",onClick:()=>{setFilLog("__OTROS__");setFilTipo("TODOS");}},
             ];
             const activeBar=(filLog==="__OTROS__")?5:(filLog==="__COLECTAS__")?3:(filTipo==="FLEX")?1:(filTipo==="NOFLEX")?2:-1;
