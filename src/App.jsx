@@ -3932,6 +3932,16 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                         :caso.resolucion==="reintegro"?("Reintegro $"+Number(caso.costoResolucion||0).toLocaleString("es-AR"))
                         :"Sin costo"
                       }</span>}
+                      {caso.resolucion==="envio"&&caso.envioId&&(()=>{
+                        const ev=envios.find(x=>x.id===caso.envioId);
+                        if(!ev)return null;
+                        return<span style={{color:"#d1d5db",fontWeight:700}}>
+                          {ev.trans?<span style={{color:lc[ev.trans]?.color||"#9ca3af"}}>🚚 {ev.trans}</span>:<span style={{color:"#f59e0b"}}>🚚 Sin asignar</span>}
+                          {ev.fecha?<span> · {fmtCorta(ev.fecha)}</span>:null}
+                          {ev.turno?<span> · {ev.turno}</span>:null}
+                          {ev.despachado?<span style={{color:"#fbbf24"}}> · despachado</span>:null}
+                        </span>;
+                      })()}
                     </div>
                     {caso.notasResolucion&&<div style={{fontSize:"0.72rem",color:"#6b7280",marginTop:"2px",fontStyle:"italic"}}>💬 {caso.notasResolucion}</div>}
                   </div>
