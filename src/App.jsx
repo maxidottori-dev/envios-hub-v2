@@ -1515,8 +1515,8 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
       </div>}
 
       {/* Etiquetas por bulto */}
-      {e.bultos>0&&<div style={{marginBottom:"0.65rem",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
-        <div style={{color:"#6b7280",fontSize:"0.72rem"}}>{e.bultos} bulto{e.bultos>1?"s":""}{e.trans?" — "+e.trans:""}</div>
+      {(e.bultos>0||e.origen==="Manual")&&<div style={{marginBottom:"0.65rem",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+        <div style={{color:"#6b7280",fontSize:"0.72rem"}}>{e.bultos||1} bulto{(e.bultos||1)>1?"s":""}{e.trans?" — "+e.trans:""}</div>
         {puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirEtiquetas(e,lc)} style={{...S.btnSm(false),color:"#6366f1",border:"1px solid #6366f1",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Imprimir etiquetas</button>}
       </div>}
 
@@ -10250,7 +10250,7 @@ function imprimirEtiquetas(envio,lc){
       ${envio.clienteNombre?'<div class="cliente">'+envio.clienteNombre+'</div>':""}
       ${envio.telefono?'<div class="tel">📞 '+envio.telefono+'</div>':""}
       ${notas?'<div class="notas">'+notas+'</div>':""}
-      ${!esFlex&&envio.nroOrdenTN?'<div class="qr-area"><div id="qr'+i+'"></div><div class="qr-num">#'+envio.nroOrdenTN+'</div></div>':""}
+      ${!esFlex&&(envio.nroOrdenTN||envio.id)?'<div class="qr-area"><div id="qr'+i+'"></div><div class="qr-num">'+(envio.nroOrdenTN?"#"+envio.nroOrdenTN:envio.id)+'</div></div>':""}
       ${esFlex&&envio.nroSeguimiento?'<div class="seguimiento">'+envio.nroSeguimiento+'</div>':""}
       <div class="footer">
         <div>
@@ -10262,8 +10262,8 @@ function imprimirEtiquetas(envio,lc){
         </div>
       </div>
     </div>`).join("");
-  const qrInits=!esFlex&&envio.nroOrdenTN
-    ?Array.from({length:bultos},(_,i)=>'new QRCode(document.getElementById("qr'+i+'"),{text:"'+envio.nroOrdenTN+'",width:180,height:180,colorDark:"#000",colorLight:"#fff"});').join("")
+  const qrInits=!esFlex&&(envio.nroOrdenTN||envio.id)
+    ?Array.from({length:bultos},(_,i)=>'new QRCode(document.getElementById("qr'+i+'"),{text:"'+(envio.nroOrdenTN||envio.id)+'",width:180,height:180,colorDark:"#000",colorLight:"#fff"});').join("")
     :"";
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Etiquetas</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
@@ -10299,7 +10299,7 @@ function imprimirEtiquetasExtra(envio,lc){
       ${envio.clienteNombre?'<div class="cliente">'+envio.clienteNombre+'</div>':""}
       ${envio.telefono?'<div class="tel">📞 '+envio.telefono+'</div>':""}
       ${notas?'<div class="notas">'+notas+'</div>':""}
-      ${!esFlex&&envio.nroOrdenTN?'<div class="qr-area"><div id="qr'+i+'"></div><div class="qr-num">#'+envio.nroOrdenTN+'</div></div>':""}
+      ${!esFlex&&(envio.nroOrdenTN||envio.id)?'<div class="qr-area"><div id="qr'+i+'"></div><div class="qr-num">'+(envio.nroOrdenTN?"#"+envio.nroOrdenTN:envio.id)+'</div></div>':""}
       ${esFlex&&envio.nroSeguimiento?'<div class="seguimiento">'+envio.nroSeguimiento+'</div>':""}
       <div class="footer">
         <div>
@@ -10312,8 +10312,8 @@ function imprimirEtiquetasExtra(envio,lc){
       </div>
     </div>`;
   }).join("");
-  const qrInits=!esFlex&&envio.nroOrdenTN
-    ?Array.from({length:bultos-1},(_,i)=>'new QRCode(document.getElementById("qr'+i+'"),{text:"'+envio.nroOrdenTN+'",width:180,height:180,colorDark:"#000",colorLight:"#fff"});').join("")
+  const qrInits=!esFlex&&(envio.nroOrdenTN||envio.id)
+    ?Array.from({length:bultos-1},(_,i)=>'new QRCode(document.getElementById("qr'+i+'"),{text:"'+(envio.nroOrdenTN||envio.id)+'",width:180,height:180,colorDark:"#000",colorLight:"#fff"});').join("")
     :"";
   const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Etiquetas adicionales</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
