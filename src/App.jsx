@@ -3043,6 +3043,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
   const [saving,setSaving]=useState(false);
   const [err,setErr]=useState("");
   const [ordenEncontrada,setOrdenEncontrada]=useState(null);
+  const [sugsCol,setSugsCol]=useState([]); // colectas que coinciden con lo que se va escribiendo
   const [busqOrden,setBusqOrden]=useState("");
   const [mostrarSugsOrden,setMostrarSugsOrden]=useState(false);
   const [printMenuId,setPrintMenuId]=useState(null);
@@ -3128,6 +3129,43 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
   const armadoresPV=(configExpedicion.armadores||[]).filter(a=>a.activo!==false);
   const listaArmadoresPV=armadoresPV.map(a=>a.nombre).filter(Boolean).sort();
   const listaControladoresPV=(armadoresPV.some(a=>a.puedeControlar)?armadoresPV.filter(a=>a.puedeControlar):armadoresPV).map(a=>a.nombre).filter(Boolean).sort();
+
+  // Mientras se escribe un número, buscar también en colectas (por prefijo del nro. de seguimiento o de venta)
+  useEffect(()=>{
+    const q=busqOrden.trim();
+    if(modo==="lista"||!/^\d{4,}$/.test(q)){setSugsCol([]);return;}
+    let cancel=false;
+    const t=setTimeout(async()=>{
+      try{
+        const res=new Map();
+        for(const campo of ["nroSeguimiento","nroVenta"]){
+          const sn=await getDocs(query(collection(db,"colectas"),where(campo,">=",q),where(campo,"<=",q+"\uf8ff"),limit(8)));
+          sn.docs.forEach(d=>res.set(d.id,{id:d.id,...d.data()}));
+        }
+        if(!cancel)setSugsCol([...res.values()].slice(0,8));
+      }catch(err){console.error("PV sugerencias colectas",err);}
+    },300);
+    return()=>{cancel=true;clearTimeout(t);};
+  },[busqOrden,modo]);
+
+  const seleccionarColecta=async(col)=>{
+    const nro=col.nroSeguimiento||col.id;
+    setBusqOrden(col.destinatario?`${nro} — ${col.destinatario}`:nro);
+    setOrdenEncontrada({clienteNombre:col.destinatario||"",direccion:col.direccion||"",localidad:col.localidad||"",cp:col.cp||"",trans:"Colecta"});
+    setF(p=>({...p,
+      ordenOriginal:nro,
+      clienteNombre:col.destinatario||p.clienteNombre,
+      direccion:col.direccion||p.direccion,
+      localidad:col.localidad||p.localidad,
+      partido:col.partido||p.partido,
+      cp:col.cp||p.cp,
+      armador:col.armadorNombre||"",controlador:col.controladorNombre||"",armadoTs:col.horaArmado||"",
+      armadorManual:false,controladorManual:false,
+    }));
+    setMostrarSugsOrden(false);
+    const d=await datosArmado({armadorNombre:col.armadorNombre,controladorNombre:col.controladorNombre,armadoTs:col.horaArmado},col.id);
+    setF(p=>p.ordenOriginal===nro?{...p,armador:d.armador,controlador:d.controlador,armadoTs:d.ts}:p);
+  };
 
   const sugsOrden=useMemo(()=>{
     const q=norm(busqOrden.trim());
@@ -3413,7 +3451,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
               {/* Overlay para cerrar al hacer click afuera */}
               {mostrarSugsOrden&&<div style={{position:"fixed",inset:0,zIndex:48}} onClick={()=>setMostrarSugsOrden(false)}/>}
               {/* Dropdown de sugerencias */}
-              {mostrarSugsOrden&&sugsOrden.length>0&&(
+              {mostrarSugsOrden&&(sugsOrden.length>0||sugsCol.length>0)&&(
                 <div style={{position:"absolute",top:"calc(100% + 2px)",left:0,right:0,zIndex:50,background:"#1a1f2e",border:"1px solid #374151",borderRadius:"6px",maxHeight:"220px",overflowY:"auto",boxShadow:"0 4px 20px rgba(0,0,0,0.6)"}}>
                   {!busqOrden.trim()&&<div style={{padding:"4px 10px",fontSize:"0.6rem",color:"#4b5563",fontWeight:700,textTransform:"uppercase",borderBottom:"1px solid #252d40"}}>Últimos envíos</div>}
                   {sugsOrden.map(e=>(
@@ -3429,6 +3467,22 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                         {e.trans&&<span style={{color:"#6b7280",fontSize:"0.65rem"}}>🚚 {e.trans}</span>}
                       </div>
                       {e.direccion&&<div style={{color:"#6b7280",fontSize:"0.68rem",marginTop:"1px"}}>{e.direccion}{e.localidad?", "+e.localidad:""}</div>}
+                    </div>
+                  ))}
+                  {sugsCol.length>0&&<div style={{padding:"4px 10px",fontSize:"0.6rem",color:"#a78bfa",fontWeight:700,textTransform:"uppercase",borderTop:"1px solid #252d40",borderBottom:"1px solid #252d40"}}>Colectas</div>}
+                  {sugsCol.map(c=>(
+                    <div key={c.id} onClick={()=>seleccionarColecta(c)}
+                      style={{padding:"6px 10px",cursor:"pointer",borderBottom:"1px solid #1e2535",fontSize:"0.75rem"}}
+                      onMouseEnter={ev=>ev.currentTarget.style.background="#252d40"}
+                      onMouseLeave={ev=>ev.currentTarget.style.background="transparent"}>
+                      <div style={{display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+                        <span style={{background:"#1e1b4b",color:"#a78bfa",borderRadius:"4px",padding:"0 6px",fontSize:"0.62rem",fontWeight:700}}>Colecta</span>
+                        <span style={{fontWeight:700,color:"#e5e7eb",fontSize:"0.7rem"}}>{c.nroSeguimiento}</span>
+                        <span style={{color:"#9ca3af"}}>{c.destinatario}</span>
+                        <span style={{marginLeft:"auto",color:"#6b7280",fontSize:"0.65rem"}}>{c.fecha||""}</span>
+                        {c.armadorNombre&&<span style={{color:"#6b7280",fontSize:"0.65rem"}}>Armó {c.armadorNombre}</span>}
+                      </div>
+                      {c.direccion&&<div style={{color:"#6b7280",fontSize:"0.68rem",marginTop:"1px"}}>{c.direccion}{c.localidad?", "+c.localidad:""}</div>}
                     </div>
                   ))}
                 </div>
