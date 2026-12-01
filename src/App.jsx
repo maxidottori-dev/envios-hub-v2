@@ -3071,7 +3071,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
     const t=getTarifaLog(e);
     return t>0?t:calcImp(e,tmapPV,lc,zc);
   };
-  const costoCasoPV=(c)=>(c.costoResolucion||0)+costoLogPV(c);
+  const costoCasoPV=(c)=>(c.costoResolucion||0)+(c.costoReposicion||0)+costoLogPV(c);
 
   // ── Gestión de tipos (solo admin) ──
   const [nuevoTipoNombre,setNuevoTipoNombre]=useState("");
@@ -3181,7 +3181,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
     ).slice(0,12);
   },[busqOrden,envios]);
   const VACIO={ordenOriginal:"",clienteNombre:"",telefono:"",direccion:"",localidad:"",partido:"",cp:"",
-    tipoIncidente:"",descripcion:"",resolucion:"",subtipoEnvio:"envio",queEnvia:"",queRetira:"",notasResolucion:"",costoResolucion:0,
+    tipoIncidente:"",descripcion:"",resolucion:"",subtipoEnvio:"envio",queEnvia:"",queRetira:"",notasResolucion:"",costoResolucion:0,costoReposicion:0,
     armador:"",controlador:"",armadoTs:"",
     horarioEntrega:"",instruccionesEspeciales:"",costoLogisticoPV:0,sinCostoLogistico:false,
     envioTrans:"",envioFecha:hoy,envioTurno:"",envioId:"",nroCaso:"",estado:"pendiente"};
@@ -3536,11 +3536,17 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
               );
             })}
           </div>
-          {/* Toggle: el error no es del controlador */}
-          {f.controlador&&<label style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"0.75rem",cursor:"pointer",fontSize:"0.78rem",color:f.sinCulpaControlador?"#fbbf24":"#9ca3af"}}>
-            <input type="checkbox" checked={!!f.sinCulpaControlador} onChange={ev=>set("sinCulpaControlador",ev.target.checked)} style={{width:"16px",height:"16px",cursor:"pointer"}}/>
-            No contar este error al controlador <span style={{color:"#6b7280",fontSize:"0.68rem"}}>(sigue contando al armador)</span>
-          </label>}
+          {/* Toggles: el error no es del armador / del controlador (ej. producto defectuoso de fábrica) */}
+          {(f.armador||f.controlador)&&<div style={{display:"flex",gap:"18px",flexWrap:"wrap",marginBottom:"0.75rem"}}>
+            {f.armador&&<label style={{display:"flex",alignItems:"center",gap:"8px",cursor:"pointer",fontSize:"0.78rem",color:f.sinCulpaArmador?"#fbbf24":"#9ca3af"}}>
+              <input type="checkbox" checked={!!f.sinCulpaArmador} onChange={ev=>set("sinCulpaArmador",ev.target.checked)} style={{width:"16px",height:"16px",cursor:"pointer"}}/>
+              No contar este error al armador
+            </label>}
+            {f.controlador&&<label style={{display:"flex",alignItems:"center",gap:"8px",cursor:"pointer",fontSize:"0.78rem",color:f.sinCulpaControlador?"#fbbf24":"#9ca3af"}}>
+              <input type="checkbox" checked={!!f.sinCulpaControlador} onChange={ev=>set("sinCulpaControlador",ev.target.checked)} style={{width:"16px",height:"16px",cursor:"pointer"}}/>
+              No contar este error al controlador
+            </label>}
+          </div>}
           {f.armadoTs&&(
             <div style={{marginBottom:"0.75rem",fontSize:"0.68rem",color:"#6b7280",display:"flex",alignItems:"center",gap:"6px"}}>
               <span style={{color:"#4b5563",fontWeight:700,textTransform:"uppercase",fontSize:"0.6rem"}}>Armado:</span>
@@ -3676,6 +3682,14 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
               )}
               {f.resolucion&&(
                 <div style={{marginTop:"0.65rem"}}>
+                  <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"3px"}}>Costo de reposición ($)</div>
+                  <input type="number" value={f.costoReposicion||""} onChange={ev=>set("costoReposicion",parseFloat(ev.target.value)||0)}
+                    placeholder="0" style={{...S.input,width:"140px",fontSize:"0.8rem"}}/>
+                  <span style={{marginLeft:"8px",fontSize:"0.68rem",color:"#6b7280"}}>costo de la mercadería que se repone; suma al costo del caso</span>
+                </div>
+              )}
+              {f.resolucion&&(
+                <div style={{marginTop:"0.65rem"}}>
                   <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"3px"}}>Notas de resolución</div>
                   <textarea value={f.notasResolucion||""} onChange={ev=>set("notasResolucion",ev.target.value)}
                     placeholder="Detallá cómo se resolvió, qué se acordó, quién autorizó..." rows={2}
@@ -3776,13 +3790,15 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
         const casosS=casos.filter(c=>{const f=(c.fechaCreacion||"").slice(0,10);return f>=statsDesde&&f<=statsHasta;});
         const totalCostoReintegro=casosS.reduce((s,c)=>s+(c.costoResolucion||0),0);
         const totalCostoLog=casosS.reduce((s,c)=>s+costoLogPV(c),0);
-        const totalCosto=totalCostoReintegro+totalCostoLog;
+        const totalCostoRepo=casosS.reduce((s,c)=>s+(c.costoReposicion||0),0);
+        const totalCosto=totalCostoReintegro+totalCostoLog+totalCostoRepo;
         const porTipo=tiposPV.map(t=>({...t,n:casosS.filter(c=>c.tipoIncidente===t.k).length})).filter(x=>x.n>0);
         // Agrupación por armador
-        const armadores=[...new Set(casosS.map(c=>c.armador||"").filter(Boolean))].sort();
+        const armadores=[...new Set(casosS.filter(c=>c.armador&&!c.sinCulpaArmador).map(c=>c.armador))].sort();
+        const armExcl=casosS.filter(c=>c.armador&&c.sinCulpaArmador).length;
         const armSt=armadores.map(a=>({
           nombre:a,
-          total:casosS.filter(c=>c.armador===a).length,
+          total:casosS.filter(c=>c.armador===a&&!c.sinCulpaArmador).length,
           porTipo:tiposPV.map(t=>({...t,n:casosS.filter(c=>c.armador===a&&c.tipoIncidente===t.k).length})).filter(x=>x.n>0),
           costo:casosS.filter(c=>c.armador===a).reduce((s,c)=>s+costoCasoPV(c),0),
         }));
@@ -3828,15 +3844,17 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                 <div style={{fontSize:"1.5rem",fontWeight:800,color:"#fbbf24",lineHeight:1}}>${totalCosto.toLocaleString("es-AR")}</div>
                 <div style={{marginTop:"5px",display:"flex",flexDirection:"column",gap:"2px"}}>
                   {totalCostoReintegro>0&&<div style={{fontSize:"0.65rem",color:"#9ca3af"}}>Reintegros: ${totalCostoReintegro.toLocaleString("es-AR")}</div>}
+                  {totalCostoRepo>0&&<div style={{fontSize:"0.65rem",color:"#9ca3af"}}>Reposición: ${totalCostoRepo.toLocaleString("es-AR")}</div>}
                   {totalCostoLog>0&&<div style={{fontSize:"0.65rem",color:"#9ca3af"}}>Logística PV: ${totalCostoLog.toLocaleString("es-AR")}</div>}
                 </div>
               </div>}
-              {armadores.length>0&&<div style={{background:"#0d1119",border:"1px solid #252d40",borderRadius:"10px",padding:"0.85rem 1rem"}}>
+              {(armadores.length>0||armExcl>0)&&<div style={{background:"#0d1119",border:"1px solid #252d40",borderRadius:"10px",padding:"0.85rem 1rem"}}>
                 <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"6px"}}>Por armador</div>
                 {armSt.map(a=><div key={a.nombre} style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"3px"}}>
                   <span style={{fontSize:"0.75rem",color:"#e5e7eb",fontWeight:600}}>{a.nombre}</span>
                   <span style={{fontSize:"0.78rem",fontWeight:800,color:"#f87171"}}>{a.total}</span>
                 </div>)}
+                {armExcl>0&&<div style={{marginBottom:"3px",fontSize:"0.65rem",color:"#fbbf24"}}>{armExcl} caso{armExcl!==1?"s":""} no imputado{armExcl!==1?"s":""} al armador</div>}
                 {sinArmador>0&&<div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"3px"}}>
                   <span style={{fontSize:"0.75rem",color:"#6b7280",fontStyle:"italic"}}>Sin asignar</span>
                   <span style={{fontSize:"0.78rem",fontWeight:800,color:"#6b7280"}}>{sinArmador}</span>
@@ -3881,10 +3899,10 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                       <td style={{...tdS,color:"#9ca3af",whiteSpace:"nowrap"}}>{c.fechaCreacion?new Date(c.fechaCreacion).toLocaleDateString("es-AR"):"—"}</td>
                       <td style={{...tdS,whiteSpace:"nowrap"}}><span style={{background:tc.bg,color:tc.t,padding:"1px 6px",borderRadius:"4px",fontSize:"0.65rem",fontWeight:700}}>{tipoL}</span></td>
                       <td style={{...tdS,maxWidth:"200px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:"#9ca3af"}} title={c.descripcion}>{c.descripcion||"—"}</td>
-                      <td style={{...tdS,fontWeight:600}}>{c.armador||<span style={{color:"#374151"}}>—</span>}</td>
+                      <td style={{...tdS,fontWeight:600}}>{c.armador||<span style={{color:"#374151"}}>—</span>}{c.armador&&c.sinCulpaArmador&&<span style={{marginLeft:"6px",fontSize:"0.6rem",color:"#fbbf24",fontWeight:700}}>(no imputado)</span>}</td>
                       <td style={{...tdS,fontWeight:600}}>{c.controlador||<span style={{color:"#374151"}}>—</span>}{c.controlador&&c.sinCulpaControlador&&<span style={{marginLeft:"6px",fontSize:"0.6rem",color:"#fbbf24",fontWeight:700}}>(no imputado)</span>}</td>
                       <td style={{...tdS,color:"#9ca3af"}}>{res}</td>
-                      <td title={costoNum>0?"Reintegro: $"+(c.costoResolucion||0).toLocaleString("es-AR")+" · Logística: $"+costoLogPV(c).toLocaleString("es-AR"):""} style={{...tdS,textAlign:"right",color:costo!=="—"?"#fbbf24":"#374151",fontWeight:costo!=="—"?700:400}}>{costo}</td>
+                      <td title={costoNum>0?"Reintegro: $"+(c.costoResolucion||0).toLocaleString("es-AR")+" · Reposición: $"+(c.costoReposicion||0).toLocaleString("es-AR")+" · Logística: $"+costoLogPV(c).toLocaleString("es-AR"):""} style={{...tdS,textAlign:"right",color:costo!=="—"?"#fbbf24":"#374151",fontWeight:costo!=="—"?700:400}}>{costo}</td>
                       <td style={{...tdS,color:c.estado==="resuelto"?"#10b981":"#f59e0b",fontWeight:700}}>{c.estado==="resuelto"?"✓ Resuelto":"⏳ Pendiente"}</td>
                     </tr>;
                   })}</tbody>
@@ -3925,13 +3943,14 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                     {caso.descripcion&&<div style={{fontSize:"0.75rem",color:"#9ca3af",marginBottom:"4px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{caso.descripcion}</div>}
                     <div style={{display:"flex",gap:"12px",fontSize:"0.68rem",color:"#6b7280",flexWrap:"wrap"}}>
                       {caso.fechaCreacion&&<span>{new Date(caso.fechaCreacion).toLocaleDateString("es-AR")}</span>}
-                      {caso.armador&&<span>📦 Armó: <strong style={{color:"#e5e7eb"}}>{caso.armador}</strong></span>}
+                      {caso.armador&&<span>📦 Armó: <strong style={{color:"#e5e7eb"}}>{caso.armador}</strong>{caso.sinCulpaArmador&&<span style={{color:"#fbbf24",fontSize:"0.65rem"}}> (no imputado)</span>}</span>}
                       {caso.controlador&&<span>🔍 Controló: <strong style={{color:"#e5e7eb"}}>{caso.controlador}</strong>{caso.sinCulpaControlador&&<span style={{color:"#fbbf24",fontSize:"0.65rem"}}> (no imputado)</span>}</span>}
                       {caso.resolucion&&<span>{
                         caso.resolucion==="envio"?("Envío"+(caso.envioId?" "+caso.envioId:""))
                         :caso.resolucion==="reintegro"?("Reintegro $"+Number(caso.costoResolucion||0).toLocaleString("es-AR"))
                         :"Sin costo"
                       }</span>}
+                      {caso.costoReposicion>0&&<span>🔁 Reposición $<strong style={{color:"#e5e7eb"}}>{Number(caso.costoReposicion).toLocaleString("es-AR")}</strong></span>}
                       {caso.resolucion==="envio"&&caso.envioId&&(()=>{
                         const ev=envios.find(x=>x.id===caso.envioId);
                         if(!ev)return null;
