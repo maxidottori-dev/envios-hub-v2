@@ -1555,6 +1555,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
 }
 
 function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null,mostrarResumenFlex=false,facturaClientes={},mlTarifas={}}){
+  const [copiadoIds,setCopiadoIds]=useState(0);
   const hoy=fechaHoy();
   const [modFecha,setModFecha]=useState("hoy");
   const [rangoD,setRangoD]=useState(hoy);
@@ -1781,6 +1782,12 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
             }));
             exportarXLSX(filas,"envios_"+fechaHoy());
           }} style={{...S.btnSm(false),color:"#10b981",border:"1px solid #10b981",padding:"4px 10px",fontSize:"0.72rem",display:puedeVer(sesion,"accion_exportar")?"":"none"}}>⬇ Excel</button>
+          {!mostrarResumenFlex&&<button onClick={async()=>{
+            const ids=filtradosOrdenados.map(e=>e.id).join("\n");
+            try{await navigator.clipboard.writeText(ids);}
+            catch{const ta=document.createElement("textarea");ta.value=ids;document.body.appendChild(ta);ta.select();document.execCommand("copy");document.body.removeChild(ta);}
+            setCopiadoIds(filtradosOrdenados.length);setTimeout(()=>setCopiadoIds(0),2500);
+          }} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8",padding:"4px 10px",fontSize:"0.72rem"}}>{copiadoIds?"✓ Copiados "+copiadoIds+" IDs":"📋 Copiar IDs ("+filtradosOrdenados.length+")"}</button>}
         </div>
         {/* Fila 4: Acciones */}
         <div style={{display:"flex",gap:"6px",alignItems:"center",flexWrap:"wrap",borderTop:"1px solid #252d40",paddingTop:"5px"}}>
@@ -3117,6 +3124,11 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
     });
   };
 
+  // Listas para elegir armador / controlador cuando el envío no tiene el dato
+  const armadoresPV=(configExpedicion.armadores||[]).filter(a=>a.activo!==false);
+  const listaArmadoresPV=armadoresPV.map(a=>a.nombre).filter(Boolean).sort();
+  const listaControladoresPV=(armadoresPV.some(a=>a.puedeControlar)?armadoresPV.filter(a=>a.puedeControlar):armadoresPV).map(a=>a.nombre).filter(Boolean).sort();
+
   const sugsOrden=useMemo(()=>{
     const q=norm(busqOrden.trim());
     const base=[...envios]
@@ -3170,6 +3182,31 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
       }));
     }else{
       setOrdenEncontrada(null);
+      // No es un envío: puede ser una colecta (nro. de seguimiento, de venta o de pack)
+      if(/^\d{8,}$/.test(id)){
+        (async()=>{
+          try{
+            let col=null;
+            for(const campo of ["nroSeguimiento","nroVenta","nroPackId"]){
+              const sn=await getDocs(query(collection(db,"colectas"),where(campo,"==",id),limit(1)));
+              if(!sn.empty){col={id:sn.docs[0].id,...sn.docs[0].data()};break;}
+            }
+            if(!col)return;
+            const d=await datosArmado({armadorNombre:col.armadorNombre,controladorNombre:col.controladorNombre,armadoTs:col.horaArmado},col.id);
+            setOrdenEncontrada({clienteNombre:col.destinatario||"",direccion:col.direccion||"",localidad:col.localidad||"",cp:col.cp||"",trans:"Colecta"});
+            setF(p=>p.ordenOriginal.trim()!==id?p:({...p,
+              clienteNombre:p.clienteNombre||col.destinatario||"",
+              direccion:p.direccion||col.direccion||"",
+              localidad:p.localidad||col.localidad||"",
+              partido:p.partido||col.partido||"",
+              cp:p.cp||col.cp||"",
+              armador:p.armador||d.armador,
+              controlador:p.controlador||d.controlador,
+              armadoTs:p.armadoTs||d.ts,
+            }));
+          }catch(err){console.error("PV buscar colecta",err);}
+        })();
+      }
     }
   },[f.ordenOriginal,envios,modo]);
 
@@ -3428,15 +3465,28 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
 
           {/* B2: Armador / Controlador / ArmadoTs */}
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.6rem",marginBottom:f.armadoTs?"0.4rem":"0.75rem"}}>
-            <div>
-              <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"3px"}}>Armó</div>
-              <input value={f.armador||""} readOnly placeholder="Sin dato de armado" style={{...S.input,width:"100%",fontSize:"0.8rem",opacity:0.85,cursor:"default"}}/>
-            </div>
-            <div>
-              <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"3px"}}>Controló</div>
-              <input value={f.controlador||""} readOnly placeholder="Sin dato de control" style={{...S.input,width:"100%",fontSize:"0.8rem",opacity:0.85,cursor:"default"}}/>
-            </div>
+            {[{k:"armador",l:"Armó",man:"armadorManual",lista:listaArmadoresPV,vacio:"Sin dato de armado"},{k:"controlador",l:"Controló",man:"controladorManual",lista:listaControladoresPV,vacio:"Sin dato de control"}].map(cf=>{
+              const val=f[cf.k]||"";
+              const editable=!val||f[cf.man];
+              const opciones=val&&!cf.lista.includes(val)?[val,...cf.lista]:cf.lista;
+              return(
+                <div key={cf.k}>
+                  <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"3px"}}>{cf.l}{editable&&<span style={{color:"#f59e0b",marginLeft:"6px",textTransform:"none",fontWeight:600}}>elegir</span>}</div>
+                  {editable
+                    ?<select value={val} onChange={ev=>setF(p=>({...p,[cf.k]:ev.target.value,[cf.man]:!!ev.target.value}))} style={{...S.input,width:"100%",fontSize:"0.8rem"}}>
+                      <option value="">— {cf.vacio} —</option>
+                      {opciones.map(n=><option key={n} value={n}>{n}</option>)}
+                    </select>
+                    :<input value={val} readOnly style={{...S.input,width:"100%",fontSize:"0.8rem",opacity:0.85,cursor:"default"}}/>}
+                </div>
+              );
+            })}
           </div>
+          {/* Toggle: el error no es del controlador */}
+          {f.controlador&&<label style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"0.75rem",cursor:"pointer",fontSize:"0.78rem",color:f.sinCulpaControlador?"#fbbf24":"#9ca3af"}}>
+            <input type="checkbox" checked={!!f.sinCulpaControlador} onChange={ev=>set("sinCulpaControlador",ev.target.checked)} style={{width:"16px",height:"16px",cursor:"pointer"}}/>
+            No contar este error al controlador <span style={{color:"#6b7280",fontSize:"0.68rem"}}>(sigue contando al armador)</span>
+          </label>}
           {f.armadoTs&&(
             <div style={{marginBottom:"0.75rem",fontSize:"0.68rem",color:"#6b7280",display:"flex",alignItems:"center",gap:"6px"}}>
               <span style={{color:"#4b5563",fontWeight:700,textTransform:"uppercase",fontSize:"0.6rem"}}>Armado:</span>
@@ -3683,6 +3733,10 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
           costo:casosS.filter(c=>c.armador===a).reduce((s,c)=>s+costoCasoPV(c),0),
         }));
         const sinArmador=casosS.filter(c=>!c.armador).length;
+        // Por controlador: no cuentan los casos marcados "no contar al controlador"
+        const ctrlNombres=[...new Set(casosS.filter(c=>c.controlador&&!c.sinCulpaControlador).map(c=>c.controlador))].sort();
+        const ctrlSt=ctrlNombres.map(n=>({nombre:n,total:casosS.filter(c=>c.controlador===n&&!c.sinCulpaControlador).length}));
+        const ctrlExcl=casosS.filter(c=>c.controlador&&c.sinCulpaControlador).length;
         const thS={padding:"5px 8px",textAlign:"left",fontSize:"0.65rem",fontWeight:700,textTransform:"uppercase",color:"#6b7280",borderBottom:"1px solid #252d40",background:"#12172a",whiteSpace:"nowrap"};
         const tdS={padding:"5px 8px",fontSize:"0.75rem",borderBottom:"1px solid #1a1f2e",color:"#e5e7eb"};
         return(
@@ -3734,6 +3788,14 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                   <span style={{fontSize:"0.78rem",fontWeight:800,color:"#6b7280"}}>{sinArmador}</span>
                 </div>}
               </div>}
+              {(ctrlSt.length>0||ctrlExcl>0)&&<div style={{background:"#0d1119",border:"1px solid #252d40",borderRadius:"10px",padding:"0.85rem 1rem"}}>
+                <div style={{color:"#6b7280",fontSize:"0.6rem",fontWeight:700,textTransform:"uppercase",marginBottom:"6px"}}>Por controlador</div>
+                {ctrlSt.map(c=><div key={c.nombre} style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"3px"}}>
+                  <span style={{fontSize:"0.75rem",color:"#e5e7eb",fontWeight:600}}>{c.nombre}</span>
+                  <span style={{fontSize:"0.78rem",fontWeight:800,color:"#f87171"}}>{c.total}</span>
+                </div>)}
+                {ctrlExcl>0&&<div style={{marginTop:"4px",fontSize:"0.65rem",color:"#fbbf24"}}>{ctrlExcl} caso{ctrlExcl!==1?"s":""} no imputado{ctrlExcl!==1?"s":""} al controlador</div>}
+              </div>}
             </div>
 
             {/* Tabla detalle */}
@@ -3766,7 +3828,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                       <td style={{...tdS,whiteSpace:"nowrap"}}><span style={{background:tc.bg,color:tc.t,padding:"1px 6px",borderRadius:"4px",fontSize:"0.65rem",fontWeight:700}}>{tipoL}</span></td>
                       <td style={{...tdS,maxWidth:"200px",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",color:"#9ca3af"}} title={c.descripcion}>{c.descripcion||"—"}</td>
                       <td style={{...tdS,fontWeight:600}}>{c.armador||<span style={{color:"#374151"}}>—</span>}</td>
-                      <td style={{...tdS,fontWeight:600}}>{c.controlador||<span style={{color:"#374151"}}>—</span>}</td>
+                      <td style={{...tdS,fontWeight:600}}>{c.controlador||<span style={{color:"#374151"}}>—</span>}{c.controlador&&c.sinCulpaControlador&&<span style={{marginLeft:"6px",fontSize:"0.6rem",color:"#fbbf24",fontWeight:700}}>(no imputado)</span>}</td>
                       <td style={{...tdS,color:"#9ca3af"}}>{res}</td>
                       <td title={costoNum>0?"Reintegro: $"+(c.costoResolucion||0).toLocaleString("es-AR")+" · Logística: $"+costoLogPV(c).toLocaleString("es-AR"):""} style={{...tdS,textAlign:"right",color:costo!=="—"?"#fbbf24":"#374151",fontWeight:costo!=="—"?700:400}}>{costo}</td>
                       <td style={{...tdS,color:c.estado==="resuelto"?"#10b981":"#f59e0b",fontWeight:700}}>{c.estado==="resuelto"?"✓ Resuelto":"⏳ Pendiente"}</td>
@@ -3810,7 +3872,7 @@ function TabPostVenta({envios=[],setEnvios,sesion=null,lc={},zc={},configExpedic
                     <div style={{display:"flex",gap:"12px",fontSize:"0.68rem",color:"#6b7280",flexWrap:"wrap"}}>
                       {caso.fechaCreacion&&<span>{new Date(caso.fechaCreacion).toLocaleDateString("es-AR")}</span>}
                       {caso.armador&&<span>📦 Armó: <strong style={{color:"#e5e7eb"}}>{caso.armador}</strong></span>}
-                      {caso.controlador&&<span>🔍 Controló: <strong style={{color:"#e5e7eb"}}>{caso.controlador}</strong></span>}
+                      {caso.controlador&&<span>🔍 Controló: <strong style={{color:"#e5e7eb"}}>{caso.controlador}</strong>{caso.sinCulpaControlador&&<span style={{color:"#fbbf24",fontSize:"0.65rem"}}> (no imputado)</span>}</span>}
                       {caso.resolucion&&<span>{
                         caso.resolucion==="envio"?("Envío"+(caso.envioId?" "+caso.envioId:""))
                         :caso.resolucion==="reintegro"?("Reintegro $"+Number(caso.costoResolucion||0).toLocaleString("es-AR"))
