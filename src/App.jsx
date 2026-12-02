@@ -114,10 +114,12 @@ const ML_ARMADO_URL = "https://ml-armado.onrender.com";
 async function procesarConMLArmado(file, envioType, onProgress, logisticaMap = {}) {
   // 1. Obtener estado actual (para continuar numeracion del dia)
   let startNumber = 1;
+  let prevOutput = ""; // último archivo generado antes de procesar (para detectar el nuevo si la respuesta se corta)
   try {
     const stateRes = await fetch(ML_ARMADO_URL + "/api/state");
     if (stateRes.ok) {
       const state = await stateRes.json();
+      prevOutput = state.history?.[0]?.output || "";
       startNumber = envioType === "Flex"
         ? (state.flex_next || 1)
         : (state.colecta_next || 1);
@@ -133,17 +135,32 @@ async function procesarConMLArmado(file, envioType, onProgress, logisticaMap = {
   formData.append("header_offset", "20");
   formData.append("font_size_num", "30");
   formData.append("font_size_lbl", "25");
-  formData.append("logistica_map", JSON.stringify(logisticaMap));
+  // Colecta no usa logística: se manda un mapa no vacío para que el servidor no consulte todos los envíos en Firestore
+  formData.append("logistica_map", JSON.stringify(envioType === "Colecta" && !Object.keys(logisticaMap || {}).length ? {_: ""} : logisticaMap));
   // Keywords se toman del estado guardado en Firebase, no hace falta enviarlas
 
   const controller=new AbortController();
-  const tId=setTimeout(()=>controller.abort(),120000); // timeout 2 min
-  let res;
+  const tId=setTimeout(()=>controller.abort(),300000); // timeout 5 min
+  let data=null;
   try{
-    res=await fetch(ML_ARMADO_URL+"/api/process",{method:"POST",body:formData,signal:controller.signal});
+    const res=await fetch(ML_ARMADO_URL+"/api/process",{method:"POST",body:formData,signal:controller.signal});
+    if(!res.ok)throw new Error("ML Armado error: "+res.status);
+    data=await res.json();
+  }catch(errProc){
+    // La respuesta pudo cortarse (timeout/red) aunque el servidor haya terminado: se busca el archivo nuevo en el historial.
+    if(onProgress)onProgress("Esperando el archivo de ML Armado...");
+    for(let i=0;i<24&&!data;i++){
+      await new Promise(r=>setTimeout(r,5000));
+      try{
+        const sr=await fetch(ML_ARMADO_URL+"/api/state");
+        if(!sr.ok)continue;
+        const st=await sr.json();
+        const h=st.history?.[0];
+        if(h&&h.output&&h.output!==prevOutput&&h.filename===file.name)data={...h,filename:h.output};
+      }catch(e){/* seguir intentando */}
+    }
+    if(!data)throw errProc;
   }finally{clearTimeout(tId);}
-  if(!res.ok)throw new Error("ML Armado error: "+res.status);
-  const data = await res.json();
 
   // 3. Descargar el PDF anotado
   const dlUrl = ML_ARMADO_URL + "/api/download/" + data.filename;
