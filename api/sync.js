@@ -62,6 +62,11 @@ export default async function handler(req, res) {
         if (!data.trans && data.cobranza === null && envioFresh.cobranza !== null) {
           update.cobranza = envioFresh.cobranza;
         }
+        // Venta editada en TN: si la cobranza era igual al total anterior (no tocada a mano) y no se cobró, acompaña al nuevo total
+        if (envioFresh.cobranza !== null && !data.cobranzaRecibida && data.cobranza > 0 && data.importeOrden > 0
+            && Math.abs(data.cobranza - data.importeOrden) < 1 && envioFresh.importeOrden !== data.importeOrden) {
+          update.cobranza = envioFresh.importeOrden;
+        }
         // Actualizar fecha/turno solo si estan vacios y el datepicker los trae
         if (!data.fecha && envioFresh.fecha) update.fecha = envioFresh.fecha;
         if (!data.turno && envioFresh.turno) update.turno = envioFresh.turno;

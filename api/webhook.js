@@ -164,6 +164,18 @@ export default async function handler(req, res) {
 
       const efectivo = esEfectivo(order);
 
+      // Si la venta se editó en TN (productos agregados/quitados), el total cambia: actualizar el importe
+      // y, si la cobranza era igual al total anterior (nadie la tocó a mano) y aún no se cobró, acompañarla.
+      const totalNuevo = parseFloat(order.total) || 0;
+      if (totalNuevo > 0 && totalNuevo !== (data.importeOrden || 0)) {
+        update.importeOrden = totalNuevo;
+        if (efectivo && !data.cobranzaRecibida && data.cobranza > 0 && data.importeOrden > 0
+            && Math.abs(data.cobranza - data.importeOrden) < 1) {
+          update.cobranza = totalNuevo;
+        }
+        console.log("WEBHOOK TOTAL_ACTUALIZADO", order.id, data.importeOrden, "->", totalNuevo, "cobranza:", update.cobranza ?? "sin cambio");
+      }
+
       if (efectivo) {
         // Efectivo: el importe se cobra al entregar, NO por TN.
         // Nunca borrar cobranza por un webhook de actualización genérica.
