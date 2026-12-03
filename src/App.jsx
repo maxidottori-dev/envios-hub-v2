@@ -2272,12 +2272,15 @@ function VistaLogisticaLote({sesion}){
     const abierto=!!abiertos[k];
     const pend=g.items.filter(e=>!despVigente(e));
     const desp=g.items.filter(e=>despVigente(e));
+    // Armado = ya tiene bultos cargados (preparado) o ya salió
+    const nArm=g.items.filter(e=>e.preparado||despVigente(e)).length;
+    const pctArm=g.items.length>0?Math.round(nArm/g.items.length*100):0;
     const kd=k+"-D";const verDesp=!!abiertos[kd];
     return(
       <div key={k} style={{marginBottom:"0.9rem"}}>
-        <div onClick={()=>alternar(k)} style={{cursor:"pointer",position:"sticky",top:"54px",zIndex:40,background:v.bg,border:"2px solid "+v.c,borderRadius:"10px",padding:"14px",marginBottom:"6px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",flexWrap:"wrap"}}>
-          <span style={{color:v.c,fontWeight:900,fontSize:"1.2rem",letterSpacing:"0.03em"}}>{abierto?"▼":"▶"} {v.l}</span>
-          <span style={{color:v.c,fontWeight:800,fontSize:"1rem"}}>{g.items.length} envío{g.items.length!==1?"s":""}{desp.length>0?" · "+desp.length+" despachado"+(desp.length!==1?"s":""):""} · {abierto?"tocá para cerrar":"tocá para abrir"}</span>
+        <div onClick={()=>alternar(k)} style={{cursor:"pointer",position:"sticky",top:"54px",zIndex:40,background:`linear-gradient(90deg,${v.c}66 ${pctArm}%,${v.bg} ${pctArm}%)`,border:"2px solid "+v.c,borderRadius:"10px",padding:"12px 14px",marginBottom:"6px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px"}}>
+          <span style={{color:v.c,fontWeight:900,fontSize:"1.15rem",letterSpacing:"0.03em"}}>{abierto?"▼":"▶"} {v.l}</span>
+          <span style={{color:"#fff",fontWeight:800,fontSize:"0.95rem",whiteSpace:"nowrap"}}>{nArm}/{g.items.length} armados</span>
         </div>
         {abierto&&<div style={{display:"grid",gap:"6px"}}>
           {pend.map((e,i)=>renderCard(e,i))}
