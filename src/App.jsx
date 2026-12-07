@@ -1214,6 +1214,7 @@ function ModalOpcionesColecta({onConfirm, onCancel}){
 
 function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAdmin=false,sesion=null}){
   const [e,setE]=useState({...envio});
+  const baseRef=useRef({...envio}); // foto del envío al abrir el panel: sirve para saber qué tocó el usuario
   const set=(k,v)=>setE(p=>({...p,[k]:v}));
   const [costoOverride,setCostoOverride]=useState(envio.importeOverride>0?envio.importeOverride:null);
   const [editandoCosto,setEditandoCosto]=useState(false);
@@ -1238,23 +1239,22 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
   const nroSegCambiado=e.nroSeguimiento&&e.nroSeguimiento!==(envio.nroSeguimiento||"");
   const nroSegDuplicado=nroSegCambiado&&envios.some(o=>o.id!==envio.id&&o.nroSeguimiento===e.nroSeguimiento);
   const handleSave=()=>{
-    if(envio.despachado&&envio.trans&&e.trans!==envio.trans&&!esAdmin&&!puedeReasignarDespachado(sesion)){alert(MSG_DESPACHADO_BLOQ);return;}
+    // Qué cambió el usuario en este panel (contra la foto de apertura). Todo lo demás se toma del dato vivo (envio),
+    // así un panel abierto hace rato no pisa bultos/armado/fecha que cambiaron mientras tanto desde otra pantalla.
+    const base=baseRef.current;
+    const cambios={};
+    Object.keys(e).forEach(k=>{if(JSON.stringify(e[k])!==JSON.stringify(base[k]))cambios[k]=e[k];});
+    const cambiaTrans=cambios.trans!==undefined&&cambios.trans!==envio.trans;
+    const asignaTrans=cambiaTrans&&!!cambios.trans;
+    const reprog=!!envio.despachado&&((cambios.fecha!==undefined&&cambios.fecha!==envio.fecha)||(cambios.turno!==undefined&&cambios.turno!==envio.turno)||cambiaTrans);
+    if(envio.despachado&&envio.trans&&cambiaTrans&&!esAdmin&&!puedeReasignarDespachado(sesion)){alert(MSG_DESPACHADO_BLOQ);return;}
     if(nroSegDuplicado){alert("⚠️ Ese nro. de seguimiento ya está asignado a otro envío. Cada nro. es único.");return;}
-    // Los campos de armado siempre vienen del prop envio (actualizado por onSnapshot)
-    // para no pisar con valores stale del estado local e (que se inicializa una sola vez al abrir el panel)
-    const armadoActual={
-      preparado:envio.preparado||false,
-      armadorId:envio.armadorId||"",
-      armadorNombre:envio.armadorNombre||"",
-      armadoTs:envio.armadoTs||"",
-      controladorId:envio.controladorId||"",
-      controladorNombre:envio.controladorNombre||"",
-    };
-    setGuardando(true);onSave({...e,...armadoActual,importeOverride:costoOverride||null,
-    ...(esReprogramado?{reprogramado:true}:{}),
+    setGuardando(true);onSave({...envio,...cambios,
+    ...(costoOverride!==(envio.importeOverride||null)?{importeOverride:costoOverride||null}:{}),
+    ...(reprog?{reprogramado:true}:{}),
     ...(audit?{ultimaEdicionPor:audit}:{}),
-    ...(transAsignado&&audit?{asignadoPor:audit}:{}),
-    ...(transAsignado&&!envio.loteImportacion?{loteImportacion:new Date().toISOString()}:{}),
+    ...(asignaTrans&&audit?{asignadoPor:audit}:{}),
+    ...(asignaTrans&&!envio.loteImportacion?{loteImportacion:new Date().toISOString()}:{}),
     ...(costoOverride!==null&&costoOverride!==(envio.importeOverride||null)&&audit?{importeEditadoPor:audit}:{})});}
   const logActivas=Object.entries(lc).filter(([,v])=>v.activa).map(([k])=>k);
   const bloqueaReasignar=!!(envio.despachado&&envio.trans&&!esAdmin&&!puedeReasignarDespachado(sesion));
@@ -12642,9 +12642,22 @@ export default function App(){
   },[]);
 
   // Encola un envío; sube el contador solo cuando la cola estaba vacía
-  const guardarEnvio=(e)=>{
+  const guardarEnvio=(e,old)=>{
     const eraVacia=saveQueue.current.size===0&&deleteQueue.current.size===0;
-    saveQueue.current.set(e.id,e);
+    // Documento existente: se escriben solo los campos que cambiaron respecto de la versión viva.
+    // Escribir el documento entero desde una copia vieja pisaba cambios hechos desde otro equipo/pantalla.
+    let payload=e;
+    if(old){
+      const diff={id:e.id};let n=0;
+      Object.keys(e).forEach(k=>{
+        if(k==="id"||e[k]===undefined)return;
+        if(old[k]!==e[k]&&JSON.stringify(old[k])!==JSON.stringify(e[k])){diff[k]=e[k];n++;}
+      });
+      if(n===0)return;
+      payload=diff;
+    }
+    const pend=saveQueue.current.get(e.id);
+    saveQueue.current.set(e.id,pend?{...pend,...payload}:payload);
     if(saveTimerRef.current)clearTimeout(saveTimerRef.current);
     saveTimerRef.current=setTimeout(flushSaves,600);
     if(eraVacia)setPendingSaves(p=>p+1); // un solo incremento por batch
@@ -12672,7 +12685,7 @@ export default function App(){
       // O(n) con Map en lugar de O(n²) con find+JSON.stringify
       const prevMap=new Map(prev.map(e=>[e.id,e]));
       const nextSet=new Set(next.map(e=>e.id));
-      next.forEach(e=>{const old=prevMap.get(e.id);if(!old||old!==e)guardarEnvio(e);});
+      next.forEach(e=>{const old=prevMap.get(e.id);if(!old||old!==e)guardarEnvio(e,old);});
       prev.forEach(e=>{if(!nextSet.has(e.id))eliminarEnvio(e.id);});
       return next;
     });
