@@ -9380,63 +9380,67 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
               {label:"🏪 Otros",pend:otrPendStat.length,arm:otrPrepStat.length,tot:otrTotal,pct:pctOtr,color:"#1D9E75",bar:"#1D9E75",onClick:()=>{setFilLog("__OTROS__");setFilTipo("TODOS");}},
             ];
             const activeBar=(filLog==="__OTROS__")?5:(filLog==="__COLECTAS__")?3:(filTipo==="FLEX")?1:(filTipo==="NOFLEX")?2:-1;
-            return(
-              <div style={{marginBottom:"0.75rem"}}>
-                <div style={{display:"grid",gridTemplateColumns:"1.6fr repeat(5,1fr)",gap:"8px"}}>
-                  {cols.map((c,i)=>(
-                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",border:"1px solid "+(activeBar===i?c.color:"#252d40"),borderRadius:"10px",position:"relative",cursor:"pointer",background:progBg(c.pct,c.bar,activeBar===i?"#161c36":"#0f1420"),transition:"background .15s"}}>
-                      <div style={{fontSize:"0.58rem",color:"#e5e7eb",textTransform:"uppercase",fontWeight:800,letterSpacing:".05em",marginBottom:"2px",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.label}{activeBar===i&&" ▾"}</div>
+            const tile=(c,i)=>(
+                    <div key={c.label} onClick={c.onClick} style={{padding:c.big?"0.8rem 0.9rem":"0.5rem 0.65rem",border:"1px solid "+(activeBar===i?c.color:"#252d40"),borderRadius:"10px",position:"relative",cursor:"pointer",background:progBg(c.pct,c.bar,activeBar===i?"#161c36":"#0f1420"),transition:"background .15s",display:"flex",flexDirection:"column",justifyContent:c.big?"center":"flex-start",minWidth:0}}>
+                      <div style={{fontSize:c.big?"0.8rem":"0.58rem",color:"#e5e7eb",textTransform:"uppercase",fontWeight:800,letterSpacing:".05em",marginBottom:"2px",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.label}{activeBar===i&&" ▾"}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:"4px"}}>
-                        <span style={{fontSize:c.big?"2.8rem":"1.4rem",fontWeight:800,color:c.color,lineHeight:1,textShadow:"0 1px 3px rgba(0,0,0,.85)"}}>{c.pend}</span>
-                        <span style={{fontSize:"0.62rem",color:"#cbd5e1",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.porArmadas?"armadas":"pend"}</span>
+                        <span style={{fontSize:c.big?"3.4rem":"1.25rem",fontWeight:800,color:c.color,lineHeight:1,textShadow:"0 1px 3px rgba(0,0,0,.85)"}}>{c.pend}</span>
+                        <span style={{fontSize:c.big?"0.8rem":"0.62rem",color:"#cbd5e1",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.porArmadas?"armadas":"pend"}</span>
                       </div>
-                      <div style={{fontSize:c.big?"0.9rem":"0.68rem",color:"#f3f4f6",fontWeight:600,marginTop:"1px",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.arm}/{c.tot} arm.</div>
+                      <div style={{fontSize:c.big?"1rem":"0.68rem",color:"#f3f4f6",fontWeight:600,marginTop:"1px",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.arm}/{c.tot} arm.</div>
                     </div>
-                  ))}
+            );
+            return(
+              <div style={{marginBottom:"0.75rem",display:"grid",gridTemplateColumns:"minmax(200px,22%) minmax(0,1fr)",gap:"8px",alignItems:"stretch"}}>
+                {/* Izquierda: total general, ocupa el alto de las dos filas */}
+                {tile(cols[0],0)}
+                {/* Derecha: fila 1 = tipos de pedido · fila 2 = logísticas */}
+                <div style={{display:"grid",gap:"8px",alignContent:"start"}}>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:"8px"}}>
+                    {cols.slice(1).map((c,i)=>tile(c,i+1))}
+                  </div>
+          {Object.keys(statsPorLog).length>0&&(
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:"8px"}}>
+                      {Object.entries(statsPorLog).sort(([a],[b])=>a.localeCompare(b)).map(([log,st])=>{
+                        const lcD=lc[log]||{color:"#6b7280",bg:"#1a1f2e"};
+                        const flexPendL=st.flex.total-st.flex.arm;
+                        const noflexPendL=st.noflex.total-st.noflex.arm;
+                        const totPendL=flexPendL+noflexPendL;
+                        const esFiltroActivo=filLog===log;
+                        const totL=st.flex.total+st.noflex.total;
+                        const pctL=totL>0?Math.round((st.flex.arm+st.noflex.arm)/totL*100):0;
+                        return(
+                          <div key={log} onClick={()=>setFilLog(esFiltroActivo?"TODOS":log)}
+                            style={{...S.card,padding:"0",overflow:"hidden",borderLeft:"3px solid "+(lcD.color||"#6b7280"),cursor:"pointer",background:progBg(pctL,lcD.color,esFiltroActivo?(lcD.bg||"#12172a"):"#0f1420"),transition:"background .15s"}}>
+                            <div style={{padding:"0.5rem 0.7rem",display:"flex",justifyContent:"space-between",alignItems:"center",borderBottom:"1px solid #1a1f2e"}}>
+                              <span style={{fontWeight:700,fontSize:"0.75rem",color:lcD.color||"#e5e7eb"}}>{log}{esFiltroActivo&&" ▾"}</span>
+                              <span style={{fontSize:"0.68rem",color:"#f59e0b",fontWeight:700}}>{totPendL} pend</span>
+                            </div>
+                            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",borderTop:"none"}}>
+                              {st.flex.total>0&&(
+                                <div style={{padding:"0.4rem 0.6rem",borderRight:"1px solid #1a1f2e"}}>
+                                  <div style={{fontSize:"0.52rem",color:"#84cc16",fontWeight:700,textTransform:"uppercase",marginBottom:"1px"}}>FLEX</div>
+                                  <div style={{fontSize:"0.88rem",fontWeight:800,color:"#84cc16"}}>{flexPendL}</div>
+                                  <div style={{fontSize:"0.64rem",color:"#e5e7eb",fontWeight:600}}>{st.flex.arm}/{st.flex.total} arm</div>
+                                </div>
+                              )}
+                              {st.noflex.total>0&&(
+                                <div style={{padding:"0.4rem 0.6rem",gridColumn:st.flex.total===0?"1/3":"auto"}}>
+                                  <div style={{fontSize:"0.52rem",color:"#38bdf8",fontWeight:700,textTransform:"uppercase",marginBottom:"1px"}}>NO FX</div>
+                                  <div style={{fontSize:"0.88rem",fontWeight:800,color:"#38bdf8"}}>{noflexPendL}</div>
+                                  <div style={{fontSize:"0.64rem",color:"#e5e7eb",fontWeight:600}}>{st.noflex.arm}/{st.noflex.total} arm</div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             );
           })()}
-
-          {/* ── Cards por logística ──────────────────────────────────────── */}
-          {Object.keys(statsPorLog).length>0&&(
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(180px,1fr))",gap:"8px",marginBottom:"0.75rem"}}>
-              {Object.entries(statsPorLog).sort(([a],[b])=>a.localeCompare(b)).map(([log,st])=>{
-                const lcD=lc[log]||{color:"#6b7280",bg:"#1a1f2e"};
-                const flexPendL=st.flex.total-st.flex.arm;
-                const noflexPendL=st.noflex.total-st.noflex.arm;
-                const totPendL=flexPendL+noflexPendL;
-                const esFiltroActivo=filLog===log;
-                const totL=st.flex.total+st.noflex.total;
-                const pctL=totL>0?Math.round((st.flex.arm+st.noflex.arm)/totL*100):0;
-                return(
-                  <div key={log} onClick={()=>setFilLog(esFiltroActivo?"TODOS":log)}
-                    style={{...S.card,padding:"0",overflow:"hidden",borderLeft:"3px solid "+(lcD.color||"#6b7280"),cursor:"pointer",background:progBg(pctL,lcD.color,esFiltroActivo?(lcD.bg||"#12172a"):"#0f1420"),transition:"background .15s"}}>
-                    <div style={{padding:"0.5rem 0.7rem",display:"flex",justifyContent:"space-between",alignItems:"center",borderBottom:"1px solid #1a1f2e"}}>
-                      <span style={{fontWeight:700,fontSize:"0.75rem",color:lcD.color||"#e5e7eb"}}>{log}{esFiltroActivo&&" ▾"}</span>
-                      <span style={{fontSize:"0.68rem",color:"#f59e0b",fontWeight:700}}>{totPendL} pend</span>
-                    </div>
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",borderTop:"none"}}>
-                      {st.flex.total>0&&(
-                        <div style={{padding:"0.4rem 0.6rem",borderRight:"1px solid #1a1f2e"}}>
-                          <div style={{fontSize:"0.52rem",color:"#84cc16",fontWeight:700,textTransform:"uppercase",marginBottom:"1px"}}>FLEX</div>
-                          <div style={{fontSize:"0.88rem",fontWeight:800,color:"#84cc16"}}>{flexPendL}</div>
-                          <div style={{fontSize:"0.64rem",color:"#e5e7eb",fontWeight:600}}>{st.flex.arm}/{st.flex.total} arm</div>
-                        </div>
-                      )}
-                      {st.noflex.total>0&&(
-                        <div style={{padding:"0.4rem 0.6rem",gridColumn:st.flex.total===0?"1/3":"auto"}}>
-                          <div style={{fontSize:"0.52rem",color:"#38bdf8",fontWeight:700,textTransform:"uppercase",marginBottom:"1px"}}>NO FX</div>
-                          <div style={{fontSize:"0.88rem",fontWeight:800,color:"#38bdf8"}}>{noflexPendL}</div>
-                          <div style={{fontSize:"0.64rem",color:"#e5e7eb",fontWeight:600}}>{st.noflex.arm}/{st.noflex.total} arm</div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
 
           {/* ── BOX UNIFICADO: Registrar Armado ── */}
           <div style={{...S.card,padding:"0",marginBottom:"0.75rem",border:"2px solid #6366f133",overflow:"hidden"}}>
