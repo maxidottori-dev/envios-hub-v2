@@ -406,7 +406,11 @@ function getZonaMLExt(partido, cp) { return getZonaML(partido) || getZonaML(cpAP
 // Fondo de "avance": la parte hecha se pinta con el color; al llegar al 100% se pone verde.
 const progBg=(pct,color,base)=>{
   const c=pct>=100?"#22c55e":color;
-  return /^#[0-9a-fA-F]{6}$/.test(c||"")?`linear-gradient(90deg,${c}59 ${pct}%,${base} ${pct}%)`:base;
+  if(!/^#[0-9a-fA-F]{6}$/.test(c||""))return base;
+  if(pct<=0)return base;
+  if(pct>=100)return `linear-gradient(90deg,${c}59,${c}59)`;
+  // zona hecha + línea sólida de 3px que marca dónde termina el avance
+  return `linear-gradient(90deg,${c}59 0,${c}59 calc(${pct}% - 3px),${c} calc(${pct}% - 3px),${c} ${pct}%,${base} ${pct}%)`;
 };
 // Hora de asignación del envío (lote). Los viejos sin dato usan la hora de creación.
 const loteTs=e=>e.loteImportacion||e.asignadoTs||e.creadoTs||"";
@@ -9365,10 +9369,10 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
             ];
             const activeBar=(filLog==="__OTROS__")?5:(filLog==="__COLECTAS__")?3:(filTipo==="FLEX")?1:(filTipo==="NOFLEX")?2:-1;
             return(
-              <div style={{...S.card,padding:"0",marginBottom:"0.75rem",overflow:"hidden"}}>
-                <div style={{display:"grid",gridTemplateColumns:"1.6fr repeat(5,1fr)"}}>
+              <div style={{marginBottom:"0.75rem"}}>
+                <div style={{display:"grid",gridTemplateColumns:"1.6fr repeat(5,1fr)",gap:"8px"}}>
                   {cols.map((c,i)=>(
-                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",borderRight:i<5?"1px solid #1a1f2e":"none",position:"relative",cursor:"pointer",background:progBg(c.pct,c.bar,activeBar===i?"#12172a":"transparent"),transition:"background .15s"}}>
+                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",border:"1px solid "+(activeBar===i?c.color:"#252d40"),borderRadius:"10px",position:"relative",cursor:"pointer",background:progBg(c.pct,c.bar,activeBar===i?"#161c36":"#0f1420"),transition:"background .15s"}}>
                       <div style={{fontSize:"0.55rem",color:activeBar===i?c.color:"#6b7280",textTransform:"uppercase",fontWeight:700,letterSpacing:".05em",marginBottom:"2px"}}>{c.label}{activeBar===i&&" ▾"}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:"4px"}}>
                         <span style={{fontSize:c.big?"2.8rem":"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.pend}</span>
