@@ -9814,6 +9814,10 @@ function TabConsultaArmado({esAdmin=false}){
   const [loading,setLoading]=useState(false);
   const [busqueda,setBusqueda]=useState("");
   const [expandId,setExpandId]=useState(null);
+  // Revisión de bultos: compara los bultos registrados al armar contra los del envío
+  const [difBultos,setDifBultos]=useState(null); // null = sin revisar · [] = sin diferencias
+  const [revisando,setRevisando]=useState(false);
+  const [corrigiendo,setCorrigiendo]=useState(false);
 
   const cargar=useCallback(async()=>{
     if(!desde||!hasta)return;
@@ -9829,6 +9833,46 @@ function TabConsultaArmado({esAdmin=false}){
   },[desde,hasta]);
 
   useEffect(()=>{cargar();},[cargar]);
+
+  const revisarBultos=async()=>{
+    setRevisando(true);setDifBultos(null);
+    try{
+      // Último armado por envío (solo envíos: no colectas ni otros pedidos)
+      const ultimo=new Map();
+      armados.forEach(a=>{
+        if(a.esColecta||a.esOtro||!a.envioId||!(a.bultos>0))return;
+        const prev=ultimo.get(a.envioId);
+        if(!prev||(a.ts||"")>(prev.ts||""))ultimo.set(a.envioId,a);
+      });
+      const ids=[...ultimo.keys()];
+      const difs=[];
+      for(let i=0;i<ids.length;i+=25){
+        const lote=ids.slice(i,i+25);
+        const docs=await Promise.all(lote.map(id=>getDoc(doc(db,"envios",id))));
+        docs.forEach((d,j)=>{
+          if(!d.exists())return;
+          const e=d.data(),a=ultimo.get(lote[j]);
+          if((e.bultos||0)!==a.bultos)difs.push({id:lote[j],nro:e.nroOrdenTN?("#"+e.nroOrdenTN):(e.nroSeguimiento||lote[j]),dir:e.direccion||"",fecha:e.fecha||"",armadoBultos:a.bultos,envioBultos:e.bultos||0,armador:a.armadorNombre||"",ts:a.ts||""});
+        });
+      }
+      difs.sort((x,y)=>(y.ts||"").localeCompare(x.ts||""));
+      setDifBultos(difs);
+    }catch(err){alert("Error al revisar: "+err.message);}
+    finally{setRevisando(false);}
+  };
+  const corregirBultos=async(lista)=>{
+    setCorrigiendo(true);
+    try{
+      for(let i=0;i<lista.length;i+=400){
+        const batch=writeBatch(db);
+        lista.slice(i,i+400).forEach(d=>batch.update(doc(db,"envios",d.id),{bultos:d.armadoBultos,preparado:true}));
+        await batch.commit();
+      }
+      const ids=new Set(lista.map(d=>d.id));
+      setDifBultos(prev=>(prev||[]).filter(d=>!ids.has(d.id)));
+    }catch(err){alert("Error al corregir: "+err.message);}
+    finally{setCorrigiendo(false);}
+  };
 
   const eliminarColecta=async(a)=>{
     if(!window.confirm("¿Eliminar esta colecta del registro? Borrará tanto el armado como la colecta de Firestore."))return;
@@ -9885,6 +9929,30 @@ function TabConsultaArmado({esAdmin=false}){
           placeholder="🔍  Buscar por nro envío · nro TN · nro venta · pack id · dirección · usuario · destinatario · armador..."
           style={{...S.input,width:"100%"}}/>
       </div>
+
+      {/* Revisión de bultos (solo admin) */}
+      {esAdmin&&<div style={{...S.card,padding:"0.7rem 1rem",marginBottom:"0.75rem"}}>
+        <div style={{display:"flex",gap:"10px",alignItems:"center",flexWrap:"wrap"}}>
+          <button onClick={revisarBultos} disabled={revisando||armados.length===0} style={{...S.btn(true),background:"#12172a",border:"1px solid #f59e0b",color:"#fbbf24",padding:"5px 14px",fontSize:"0.8rem"}}>
+            {revisando?"Revisando…":"🔎 Revisar bultos del período"}
+          </button>
+          <span style={{color:"#6b7280",fontSize:"0.7rem"}}>Compara los bultos cargados al armar contra los del envío, en el rango de fechas elegido.</span>
+        </div>
+        {difBultos&&difBultos.length===0&&<div style={{marginTop:"8px",color:"#34d399",fontSize:"0.8rem",fontWeight:700}}>✓ Sin diferencias: los bultos coinciden en todos los envíos del período.</div>}
+        {difBultos&&difBultos.length>0&&<div style={{marginTop:"8px"}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",marginBottom:"6px",flexWrap:"wrap"}}>
+            <span style={{color:"#fbbf24",fontSize:"0.8rem",fontWeight:700}}>{difBultos.length} envío{difBultos.length!==1?"s":""} con diferencia</span>
+            <button disabled={corrigiendo} onClick={()=>{if(window.confirm("Se van a poner en cada envío los bultos que se cargaron al armar ("+difBultos.length+" envíos). ¿Continuar?"))corregirBultos(difBultos);}} style={{...S.btn(true),background:"#064e3b",border:"1px solid #10b981",color:"#6ee7b7",padding:"4px 12px",fontSize:"0.75rem"}}>{corrigiendo?"Corrigiendo…":"Corregir todos con el dato del armado"}</button>
+          </div>
+          {difBultos.map(d=><div key={d.id} style={{display:"flex",gap:"10px",alignItems:"center",flexWrap:"wrap",padding:"5px 0",borderTop:"1px solid #1a1f2e",fontSize:"0.76rem"}}>
+            <span style={{color:"#7dd3fc",fontWeight:700}}>{d.nro}</span>
+            <span style={{color:"#e5e7eb"}}>{d.dir}</span>
+            <span style={{color:"#6b7280"}}>{d.fecha}</span>
+            <span style={{marginLeft:"auto",color:"#9ca3af"}}>armado: <b style={{color:"#34d399"}}>{d.armadoBultos}</b> · envío: <b style={{color:"#f87171"}}>{d.envioBultos}</b></span>
+            <button disabled={corrigiendo} onClick={()=>corregirBultos([d])} style={{...S.btnSm(false,"#10b981"),fontSize:"0.7rem"}}>Corregir</button>
+          </div>)}
+        </div>}
+      </div>}
 
       {/* Lista */}
       <div style={{...S.card,padding:0,overflow:"hidden"}}>
