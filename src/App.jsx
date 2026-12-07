@@ -408,9 +408,9 @@ const progBg=(pct,color,base)=>{
   const c=pct>=100?"#22c55e":color;
   if(!/^#[0-9a-fA-F]{6}$/.test(c||""))return base;
   if(pct<=0)return base;
-  if(pct>=100)return `linear-gradient(90deg,${c}59,${c}59)`;
+  if(pct>=100)return `linear-gradient(90deg,${c}47,${c}47)`;
   // zona hecha + línea sólida de 3px que marca dónde termina el avance
-  return `linear-gradient(90deg,${c}59 0,${c}59 calc(${pct}% - 3px),${c} calc(${pct}% - 3px),${c} ${pct}%,${base} ${pct}%)`;
+  return `linear-gradient(90deg,${c}47 0,${c}47 calc(${pct}% - 3px),${c} calc(${pct}% - 3px),${c} ${pct}%,${base} ${pct}%)`;
 };
 // Hora de asignación del envío (lote). Los viejos sin dato usan la hora de creación.
 const loteTs=e=>e.loteImportacion||e.asignadoTs||e.creadoTs||"";
@@ -2327,7 +2327,7 @@ function VistaLogisticaLote({sesion}){
               <button key={f} onClick={()=>setFechaSel(f)} style={{flexShrink:0,padding:"6px 12px",borderRadius:"10px",cursor:"pointer",textAlign:"center",background:progBg(pctD,"#34d399",sel?"#1e2440":"#0f1420"),border:"1px solid "+(sel?"#6366f1":s.estado==="aceptado"?"#065f46":s.estado==="vacio"?"#1a1f2e":u.c),color:s.estado==="vacio"?"#4b5563":"#e5e7eb"}}>
                 <div style={{fontSize:"0.68rem",fontWeight:700,textTransform:"capitalize"}}>{f===hoy?"Hoy":new Date(f+"T12:00:00").toLocaleDateString("es-AR",{weekday:"short"})} {fmtCorta(f)}</div>
                 <div style={{fontSize:"0.95rem",fontWeight:800,color:s.estado==="vacio"?"#4b5563":u.c}}>{enviosDe(f).length}</div>
-                <div style={{fontSize:"0.58rem",color:u.c}}>{u.l}</div>
+                <div style={{fontSize:"0.62rem",color:pctD>0?"#f3f4f6":u.c,fontWeight:600,textShadow:pctD>0?"0 1px 2px rgba(0,0,0,.7)":"none"}}>{u.l}</div>
                 {cantNuevosDia(f)>0&&<div style={{fontSize:"0.6rem",color:"#4ade80",fontWeight:800}}>🆕 {cantNuevosDia(f)}</div>}
               </button>
             );
@@ -2531,7 +2531,7 @@ function TabImprimir({envios,setEnvios,zc,lc}){
           const detalle=[x.nuevos.length&&`${x.nuevos.length} nuevo${x.nuevos.length>1?"s":""}`,x.cambiados.length&&`${x.cambiados.length} modificado${x.cambiados.length>1?"s":""}`,x.quitados.length&&`${x.quitados.length} quitado${x.quitados.length>1?"s":""}`].filter(Boolean).join(", ");
           const armX=x.act.filter(e=>e.preparado||despVigente(e)).length;
           const pctX=x.act.length>0?Math.round(armX/x.act.length*100):0;
-          return<button key={x.l} onClick={()=>setTrans(x.l)} title={x.estado==="con_cambios"?detalle:""} style={{padding:"4px 10px",background:progBg(pctX,u.c,u.bg),border:"1px solid "+u.c,color:u.c,borderRadius:"8px",fontSize:"0.72rem",fontWeight:700,cursor:"pointer"}}>
+          return<button key={x.l} onClick={()=>setTrans(x.l)} title={x.estado==="con_cambios"?detalle:""} style={{padding:"4px 10px",background:progBg(pctX,u.c,u.bg),border:"1px solid "+u.c,color:"#f3f4f6",textShadow:"0 1px 2px rgba(0,0,0,.7)",borderRadius:"8px",fontSize:"0.72rem",fontWeight:700,cursor:"pointer"}}>
             {x.l} · {armX}/{x.act.length} arm. · {u.l}{x.estado==="aceptado"&&x.acuse?` ${fmtHoraAcuse(x.acuse.aceptadoTs)}`:""}{x.estado==="con_cambios"&&detalle?` (${detalle})`:""}
           </button>;
         })}
@@ -9164,6 +9164,18 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
   // Grupos para el listado
   const grupos={};
   filtrados.forEach(e=>{const k=e.trans||"Sin asignar";if(!grupos[k])grupos[k]=[];grupos[k].push(e);});
+  // Avance por logística: se calcula sobre el total (armados + pendientes), aunque esté activo "Solo pendientes"
+  const avancePorLog={};
+  todosLista.forEach(e=>{
+    if(filLog!=="TODOS"&&e.trans!==filLog)return;
+    if(filTipo==="FLEX"&&e.origen!=="ML")return;
+    if(filTipo==="NOFLEX"&&e.origen==="ML")return;
+    if(filTurno!=="TODOS"){if(filTurno==="SIN_TURNO"){if(e.turno)return;}else if(e.turno!==filTurno)return;}
+    if(busqueda){const q=norm(busqueda);if(!(norm(e.direccion).includes(q)||(e.nroOrdenTN||"").includes(q)||(e.nroSeguimiento||"").includes(q)||norm(e.partido).includes(q)))return;}
+    const k=e.trans||"Sin asignar";
+    if(!avancePorLog[k])avancePorLog[k]={arm:0,tot:0};
+    avancePorLog[k].tot++;if(e.preparado)avancePorLog[k].arm++;
+  });
 
   return(
     <div style={{minHeight:"100vh",background:"#0a0e1a",color:"#fff",fontFamily:"sans-serif"}}>
@@ -9373,12 +9385,12 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                 <div style={{display:"grid",gridTemplateColumns:"1.6fr repeat(5,1fr)",gap:"8px"}}>
                   {cols.map((c,i)=>(
                     <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",border:"1px solid "+(activeBar===i?c.color:"#252d40"),borderRadius:"10px",position:"relative",cursor:"pointer",background:progBg(c.pct,c.bar,activeBar===i?"#161c36":"#0f1420"),transition:"background .15s"}}>
-                      <div style={{fontSize:"0.55rem",color:activeBar===i?c.color:"#6b7280",textTransform:"uppercase",fontWeight:700,letterSpacing:".05em",marginBottom:"2px"}}>{c.label}{activeBar===i&&" ▾"}</div>
+                      <div style={{fontSize:"0.58rem",color:"#e5e7eb",textTransform:"uppercase",fontWeight:800,letterSpacing:".05em",marginBottom:"2px",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.label}{activeBar===i&&" ▾"}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:"4px"}}>
-                        <span style={{fontSize:c.big?"2.8rem":"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.pend}</span>
-                        <span style={{fontSize:"0.58rem",color:"#4b5563"}}>{c.porArmadas?"armadas":"pend"}</span>
+                        <span style={{fontSize:c.big?"2.8rem":"1.4rem",fontWeight:800,color:c.color,lineHeight:1,textShadow:"0 1px 3px rgba(0,0,0,.85)"}}>{c.pend}</span>
+                        <span style={{fontSize:"0.62rem",color:"#cbd5e1",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.porArmadas?"armadas":"pend"}</span>
                       </div>
-                      <div style={{fontSize:c.big?"0.9rem":"0.62rem",color:c.big?"#9ca3af":"#6b7280",marginTop:"1px"}}>{c.arm}/{c.tot} arm.</div>
+                      <div style={{fontSize:c.big?"0.9rem":"0.68rem",color:"#f3f4f6",fontWeight:600,marginTop:"1px",textShadow:"0 1px 2px rgba(0,0,0,.7)"}}>{c.arm}/{c.tot} arm.</div>
                     </div>
                   ))}
                 </div>
@@ -9409,14 +9421,14 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                         <div style={{padding:"0.4rem 0.6rem",borderRight:"1px solid #1a1f2e"}}>
                           <div style={{fontSize:"0.52rem",color:"#84cc16",fontWeight:700,textTransform:"uppercase",marginBottom:"1px"}}>FLEX</div>
                           <div style={{fontSize:"0.88rem",fontWeight:800,color:"#84cc16"}}>{flexPendL}</div>
-                          <div style={{fontSize:"0.58rem",color:"#4b5563"}}>{st.flex.arm}/{st.flex.total} arm</div>
+                          <div style={{fontSize:"0.64rem",color:"#e5e7eb",fontWeight:600}}>{st.flex.arm}/{st.flex.total} arm</div>
                         </div>
                       )}
                       {st.noflex.total>0&&(
                         <div style={{padding:"0.4rem 0.6rem",gridColumn:st.flex.total===0?"1/3":"auto"}}>
                           <div style={{fontSize:"0.52rem",color:"#38bdf8",fontWeight:700,textTransform:"uppercase",marginBottom:"1px"}}>NO FX</div>
                           <div style={{fontSize:"0.88rem",fontWeight:800,color:"#38bdf8"}}>{noflexPendL}</div>
-                          <div style={{fontSize:"0.58rem",color:"#4b5563"}}>{st.noflex.arm}/{st.noflex.total} arm</div>
+                          <div style={{fontSize:"0.64rem",color:"#e5e7eb",fontWeight:600}}>{st.noflex.arm}/{st.noflex.total} arm</div>
                         </div>
                       )}
                     </div>
@@ -9575,13 +9587,14 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
           {filtrados.length===0&&filLog!=="__OTROS__"&&<div style={{textAlign:"center",padding:"3rem",color:"#4b5563"}}><div style={{fontSize:"2rem"}}>📦</div><p style={{marginTop:"8px"}}>Sin pedidos para esta fecha</p></div>}
           {Object.entries(grupos).map(([log,items])=>{
             const lcD=lc[log]||{color:"#6b7280",bg:"#1a1f2e"};
-            const prepG=items.filter(e=>e.preparado).length;
-            const pctG=items.length>0?Math.round(prepG/items.length*100):0;
+            const avG=avancePorLog[log]||{arm:items.filter(e=>e.preparado).length,tot:items.length};
+            const prepG=avG.arm;
+            const pctG=avG.tot>0?Math.round(avG.arm/avG.tot*100):0;
             return(
               <div key={log} style={{marginBottom:"16px"}}>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",marginBottom:"6px",padding:"8px 14px",borderRadius:"10px",border:"1px solid "+(lcD.color||"#374151"),background:progBg(pctG,lcD.color,lcD.bg||"#12172a")}}>
                   <span style={{color:lcD.color,fontWeight:800,fontSize:"0.9rem",textTransform:"uppercase"}}>{log}</span>
-                  <span style={{color:"#fff",fontWeight:800,fontSize:"0.85rem"}}>{prepG}/{items.length} armados</span>
+                  <span style={{color:"#fff",fontWeight:800,fontSize:"0.85rem"}}>{prepG}/{avG.tot} armados</span>
                 </div>
                 <div style={{display:"grid",gap:"6px"}}>
                   {items.map(e=>{
