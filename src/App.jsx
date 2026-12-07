@@ -858,7 +858,7 @@ function PantallaAsignacion({borrador,fileName,onConfirmar,onCancelar,lc,envios=
   const puedeConfirmar=incompletos.length===0&&sinPartido.length===0;
   const [confirmando,setConfirmando]=useState(false);
   const audit=mkAudit(sesion);
-  const confirmar=()=>{if(!puedeConfirmar||confirmando)return;setConfirmando(true);onConfirmar(borrador.map(e=>{const a=getA(e.id);const trans=a.trans||e.trans||"";return{...e,...a,trans,estado:trans?"asignado":"sin_asignar",...(trans&&audit?{asignadoPor:audit}:{})};}))};;
+  const confirmar=()=>{if(!puedeConfirmar||confirmando)return;const sinPagoAsig=borrador.filter(e=>(getA(e.id).trans||e.trans)&&!puedeAsignar(e));if(sinPagoAsig.length){alert("Hay pedidos con pago pendiente que no se pueden asignar: "+sinPagoAsig.map(e=>"#"+(e.nroOrdenTN||e.id)).join(", "));return;}setConfirmando(true);onConfirmar(borrador.map(e=>{const a=getA(e.id);const trans=a.trans||e.trans||"";return{...e,...a,trans,estado:trans?"asignado":"sin_asignar",...(trans&&audit?{asignadoPor:audit}:{})};}))};;
 
   // === Resumen flotante: FLEX hoy ya en sistema + borrador en curso ===
   const flexHoy=envios.filter(e=>e.origen==="ML"&&e.trans&&e.estado!=="cancelado"&&(e.fecha||e.fechaVenta||"")===hoy);
@@ -1368,6 +1368,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
             <div style={{color:"#fbbf24",fontWeight:700,fontSize:"0.85rem"}}>Envío reprogramado</div>
             <div style={{color:"#9ca3af",fontSize:"0.72rem",marginTop:"2px"}}>Este envío fue despachado y luego se modificó su fecha, turno o logística.</div>
           </div>
+          {esAdmin&&<button onClick={()=>{if(window.confirm("¿Quitar la marca de reprogramado de este envío?"))onSave({...envio,reprogramado:false});}} style={{...S.btnSm(false,"#f59e0b"),fontSize:"0.72rem",whiteSpace:"nowrap"}}>Quitar marca</button>}
         </div>
       )}
 
@@ -1685,6 +1686,11 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
         alert(`${bloq.length} envío${bloq.length>1?"s":""} ya despachado${bloq.length>1?"s":""} no se pueden reasignar (solo admin o usuario habilitado). Se excluyen de la selección.`);
         items=items.filter(e=>!(e.despachado&&e.trans));
       }
+    }
+    const sinPagoSel=items.filter(e=>!puedeAsignar(e));
+    if(sinPagoSel.length){
+      alert(`${sinPagoSel.length} pedido${sinPagoSel.length>1?"s":""} con pago pendiente no se pueden asignar (${sinPagoSel.map(e=>"#"+(e.nroOrdenTN||e.id)).join(", ")}). Se excluyen de la selección.`);
+      items=items.filter(e=>puedeAsignar(e));
     }
     if(!items.length)return;
     onReasignar(items);setSeleccionados(new Set());setModoSel(false);};
