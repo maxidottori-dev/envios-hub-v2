@@ -403,6 +403,11 @@ const ZONA_ML_BG    = {CABA:"#0d1c04",NOE:"#1c1400",SUR:"#1c0404",PL:"#021a0e",L
 function getZonaML(p) { return ZONA_ML[p] || ""; }
 // Devuelve la zona ML usando partido primero, y si no encuentra, intenta con el partido derivado del CP
 function getZonaMLExt(partido, cp) { return getZonaML(partido) || getZonaML(cpAPartido(cp)) || ""; }
+// Fondo de "avance": la parte hecha se pinta con el color; al llegar al 100% se pone verde.
+const progBg=(pct,color,base)=>{
+  const c=pct>=100?"#22c55e":color;
+  return /^#[0-9a-fA-F]{6}$/.test(c||"")?`linear-gradient(90deg,${c}59 ${pct}%,${base} ${pct}%)`:base;
+};
 // Hora de asignación del envío (lote). Los viejos sin dato usan la hora de creación.
 const loteTs=e=>e.loteImportacion||e.asignadoTs||e.creadoTs||"";
 // Despachado "vigente": un reprogramado cuyo despacho es anterior a la fecha nueva vuelve a estar pendiente
@@ -2313,8 +2318,9 @@ function VistaLogisticaLote({sesion}){
         <div style={{display:"flex",gap:"6px",overflowX:"auto",paddingBottom:"8px",marginBottom:"8px"}}>
           {dias.map(f=>{
             const s=estadoDe(f);const u=ACUSE_UI[s.estado];const sel=f===fechaSel;
+            const lf=enviosDe(f);const pctD=lf.length>0?Math.round(lf.filter(e=>e.preparado||despVigente(e)).length/lf.length*100):0;
             return(
-              <button key={f} onClick={()=>setFechaSel(f)} style={{flexShrink:0,padding:"6px 12px",borderRadius:"10px",cursor:"pointer",textAlign:"center",background:sel?"#1e2440":"#0f1420",border:"1px solid "+(sel?"#6366f1":s.estado==="aceptado"?"#065f46":s.estado==="vacio"?"#1a1f2e":u.c),color:s.estado==="vacio"?"#4b5563":"#e5e7eb"}}>
+              <button key={f} onClick={()=>setFechaSel(f)} style={{flexShrink:0,padding:"6px 12px",borderRadius:"10px",cursor:"pointer",textAlign:"center",background:progBg(pctD,"#34d399",sel?"#1e2440":"#0f1420"),border:"1px solid "+(sel?"#6366f1":s.estado==="aceptado"?"#065f46":s.estado==="vacio"?"#1a1f2e":u.c),color:s.estado==="vacio"?"#4b5563":"#e5e7eb"}}>
                 <div style={{fontSize:"0.68rem",fontWeight:700,textTransform:"capitalize"}}>{f===hoy?"Hoy":new Date(f+"T12:00:00").toLocaleDateString("es-AR",{weekday:"short"})} {fmtCorta(f)}</div>
                 <div style={{fontSize:"0.95rem",fontWeight:800,color:s.estado==="vacio"?"#4b5563":u.c}}>{enviosDe(f).length}</div>
                 <div style={{fontSize:"0.58rem",color:u.c}}>{u.l}</div>
@@ -2519,8 +2525,10 @@ function TabImprimir({envios,setEnvios,zc,lc}){
         {chipsAcuse.map(x=>{
           const u=ACUSE_UI[x.estado];
           const detalle=[x.nuevos.length&&`${x.nuevos.length} nuevo${x.nuevos.length>1?"s":""}`,x.cambiados.length&&`${x.cambiados.length} modificado${x.cambiados.length>1?"s":""}`,x.quitados.length&&`${x.quitados.length} quitado${x.quitados.length>1?"s":""}`].filter(Boolean).join(", ");
-          return<button key={x.l} onClick={()=>setTrans(x.l)} title={x.estado==="con_cambios"?detalle:""} style={{padding:"4px 10px",background:u.bg,border:"1px solid "+u.c,color:u.c,borderRadius:"8px",fontSize:"0.72rem",fontWeight:700,cursor:"pointer"}}>
-            {x.l} · {x.act.length} · {u.l}{x.estado==="aceptado"&&x.acuse?` ${fmtHoraAcuse(x.acuse.aceptadoTs)}`:""}{x.estado==="con_cambios"&&detalle?` (${detalle})`:""}
+          const armX=x.act.filter(e=>e.preparado||despVigente(e)).length;
+          const pctX=x.act.length>0?Math.round(armX/x.act.length*100):0;
+          return<button key={x.l} onClick={()=>setTrans(x.l)} title={x.estado==="con_cambios"?detalle:""} style={{padding:"4px 10px",background:progBg(pctX,u.c,u.bg),border:"1px solid "+u.c,color:u.c,borderRadius:"8px",fontSize:"0.72rem",fontWeight:700,cursor:"pointer"}}>
+            {x.l} · {armX}/{x.act.length} arm. · {u.l}{x.estado==="aceptado"&&x.acuse?` ${fmtHoraAcuse(x.acuse.aceptadoTs)}`:""}{x.estado==="con_cambios"&&detalle?` (${detalle})`:""}
           </button>;
         })}
       </div>}
@@ -9360,16 +9368,13 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
               <div style={{...S.card,padding:"0",marginBottom:"0.75rem",overflow:"hidden"}}>
                 <div style={{display:"grid",gridTemplateColumns:"1.6fr repeat(5,1fr)"}}>
                   {cols.map((c,i)=>(
-                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",borderRight:i<5?"1px solid #1a1f2e":"none",position:"relative",cursor:"pointer",background:activeBar===i?"#12172a":"transparent",transition:"background .15s"}}>
+                    <div key={c.label} onClick={c.onClick} style={{padding:"0.65rem 0.7rem",borderRight:i<5?"1px solid #1a1f2e":"none",position:"relative",cursor:"pointer",background:progBg(c.pct,c.bar,activeBar===i?"#12172a":"transparent"),transition:"background .15s"}}>
                       <div style={{fontSize:"0.55rem",color:activeBar===i?c.color:"#6b7280",textTransform:"uppercase",fontWeight:700,letterSpacing:".05em",marginBottom:"2px"}}>{c.label}{activeBar===i&&" ▾"}</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:"4px"}}>
                         <span style={{fontSize:c.big?"2.8rem":"1.4rem",fontWeight:800,color:c.color,lineHeight:1}}>{c.pend}</span>
                         <span style={{fontSize:"0.58rem",color:"#4b5563"}}>{c.porArmadas?"armadas":"pend"}</span>
                       </div>
                       <div style={{fontSize:c.big?"0.9rem":"0.62rem",color:c.big?"#9ca3af":"#6b7280",marginTop:"1px"}}>{c.arm}/{c.tot} arm.</div>
-                      <div style={{marginTop:"5px",height:"3px",background:"#1a1f2e",borderRadius:"2px",overflow:"hidden"}}>
-                        <div style={{width:c.pct+"%",height:"100%",background:c.bar,borderRadius:"2px",transition:"width .3s"}}/>
-                      </div>
                     </div>
                   ))}
                 </div>
@@ -9386,9 +9391,11 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                 const noflexPendL=st.noflex.total-st.noflex.arm;
                 const totPendL=flexPendL+noflexPendL;
                 const esFiltroActivo=filLog===log;
+                const totL=st.flex.total+st.noflex.total;
+                const pctL=totL>0?Math.round((st.flex.arm+st.noflex.arm)/totL*100):0;
                 return(
                   <div key={log} onClick={()=>setFilLog(esFiltroActivo?"TODOS":log)}
-                    style={{...S.card,padding:"0",overflow:"hidden",borderLeft:"3px solid "+(lcD.color||"#6b7280"),cursor:"pointer",background:esFiltroActivo?(lcD.bg||"#12172a"):"#0f1420",transition:"background .15s"}}>
+                    style={{...S.card,padding:"0",overflow:"hidden",borderLeft:"3px solid "+(lcD.color||"#6b7280"),cursor:"pointer",background:progBg(pctL,lcD.color,esFiltroActivo?(lcD.bg||"#12172a"):"#0f1420"),transition:"background .15s"}}>
                     <div style={{padding:"0.5rem 0.7rem",display:"flex",justifyContent:"space-between",alignItems:"center",borderBottom:"1px solid #1a1f2e"}}>
                       <span style={{fontWeight:700,fontSize:"0.75rem",color:lcD.color||"#e5e7eb"}}>{log}{esFiltroActivo&&" ▾"}</span>
                       <span style={{fontSize:"0.68rem",color:"#f59e0b",fontWeight:700}}>{totPendL} pend</span>
@@ -9565,12 +9572,12 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
           {Object.entries(grupos).map(([log,items])=>{
             const lcD=lc[log]||{color:"#6b7280",bg:"#1a1f2e"};
             const prepG=items.filter(e=>e.preparado).length;
+            const pctG=items.length>0?Math.round(prepG/items.length*100):0;
             return(
               <div key={log} style={{marginBottom:"16px"}}>
-                <div style={{display:"flex",alignItems:"center",gap:"8px",marginBottom:"6px"}}>
-                  <div style={{flex:1,height:"1px",background:"#1a1f2e"}}/>
-                  <div style={{background:lcD.bg||"#12172a",color:lcD.color,padding:"2px 12px",borderRadius:"10px",fontSize:"0.65rem",fontWeight:700,textTransform:"uppercase"}}>{log} · {prepG}/{items.length}</div>
-                  <div style={{flex:1,height:"1px",background:"#1a1f2e"}}/>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"8px",marginBottom:"6px",padding:"8px 14px",borderRadius:"10px",border:"1px solid "+(lcD.color||"#374151"),background:progBg(pctG,lcD.color,lcD.bg||"#12172a")}}>
+                  <span style={{color:lcD.color,fontWeight:800,fontSize:"0.9rem",textTransform:"uppercase"}}>{log}</span>
+                  <span style={{color:"#fff",fontWeight:800,fontSize:"0.85rem"}}>{prepG}/{items.length} armados</span>
                 </div>
                 <div style={{display:"grid",gap:"6px"}}>
                   {items.map(e=>{
