@@ -8742,7 +8742,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
     if(filTipo==="NOFLEX"&&e.origen==="ML")return false;
     if(filTurno!=="TODOS"){if(filTurno==="SIN_TURNO"){if(e.turno)return false;}else if(e.turno!==filTurno)return false;}
     if(soloPendientes&&e.preparado)return false;
-    if(busqueda){const s=norm(busqueda);return norm(e.direccion).includes(s)||(e.nroOrdenTN||"").includes(s)||(e.nroSeguimiento||"").includes(s)||norm(e.partido).includes(s);}
+    if(busqueda){const s=norm(busqueda.replace(/^#/,""));return norm(e.direccion).includes(s)||String(e.nroOrdenTN||"").includes(s)||String(e.nroSeguimiento||"").includes(s)||norm(String(e.id||"")).includes(s)||norm(e.clienteNombre||"").includes(s)||norm(e.partido).includes(s);}
     return true;
   }).sort((a,b)=>{
     if(a.trans!==b.trans)return(a.trans||"").localeCompare(b.trans||"");
