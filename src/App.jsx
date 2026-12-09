@@ -751,10 +751,7 @@ function scoreBusqueda(e,srch,nums){
   const sSeg=String(e.nroSeguimiento||"");
   if(sSeg===srch||sTN===srch||e.id===srch)return 3;
   if(nums&&(sSeg===nums||sTN===nums))return 3;
-  if(nums&&sSeg&&(nums.startsWith(sSeg)||sSeg.startsWith(nums)))return 2;
-  if(nums&&sTN&&(nums.startsWith(sTN)||sTN.startsWith(nums)))return 2;
-  const s=norm(srch);
-  if(s.length>=4&&(norm(e.direccion).includes(s)||norm(e.partido||"").includes(s)))return 1;
+  // Solo coincidencia exacta (sin prefijos ni dirección) para evitar marcar un pedido equivocado
   return 0;
 }
 const fmtN=n=>Number(n).toLocaleString("es-AR");
@@ -9177,7 +9174,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
     if(filTipo==="FLEX"&&e.origen!=="ML")return;
     if(filTipo==="NOFLEX"&&e.origen==="ML")return;
     if(filTurno!=="TODOS"){if(filTurno==="SIN_TURNO"){if(e.turno)return;}else if(e.turno!==filTurno)return;}
-    if(busqueda){const q=norm(busqueda);if(!(norm(e.direccion).includes(q)||(e.nroOrdenTN||"").includes(q)||(e.nroSeguimiento||"").includes(q)||norm(e.partido).includes(q)))return;}
+    if(busqueda){const q=norm(busqueda.replace(/^#/,""));if(!(norm(e.direccion).includes(q)||String(e.nroOrdenTN||"").includes(q)||String(e.nroSeguimiento||"").includes(q)||norm(String(e.id||"")).includes(q)||norm(e.clienteNombre||"").includes(q)||norm(e.partido).includes(q)))return;}
     const k=e.trans||"Sin asignar";
     if(!avancePorLog[k])avancePorLog[k]={arm:0,tot:0};
     avancePorLog[k].tot++;if(e.preparado)avancePorLog[k].arm++;
