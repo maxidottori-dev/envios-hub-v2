@@ -751,7 +751,8 @@ function scoreBusqueda(e,srch,nums){
   const sSeg=String(e.nroSeguimiento||"");
   if(sSeg===srch||sTN===srch||e.id===srch)return 3;
   if(nums&&(sSeg===nums||sTN===nums))return 3;
-  // Solo coincidencia exacta (sin prefijos ni dirección) para evitar marcar un pedido equivocado
+  // QR de etiquetas Flex: trae el nro de envío (10+ dígitos) seguido de otros datos. Se acepta solo si el código ESCANEADO empieza con el nro completo del envío.
+  if(nums&&sSeg.length>=10&&nums.startsWith(sSeg))return 2;
   return 0;
 }
 const fmtN=n=>Number(n).toLocaleString("es-AR");
