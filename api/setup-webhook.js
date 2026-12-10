@@ -26,7 +26,7 @@ export default async function handler(req, res) {
   }
 
   const webhookUrl = `https://${APP_URL}/api/webhook`;
-  const eventos = ["order/created", "order/updated", "order/cancelled"];
+  const eventos = ["order/created", "order/updated", "order/cancelled", "order/packed", "order/unpacked"];
   const headers = {
     "Authentication": `bearer ${TN_TOKEN}`,
     "User-Agent": "EnviosHub (maxidottori@gmail.com)",

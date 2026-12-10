@@ -41,6 +41,12 @@ export function esEfectivo(order) {
   return gw === "offline" && gwName.includes("EFECTIVO");
 }
 
+// ¿Está empaquetado en Tienda Nube? (shipping_status: unpacked = por empaquetar; unshipped/shipped/delivered = ya empaquetado)
+export function tnEmpaquetado(order) {
+  const st = String(order.shipping_status || "").toLowerCase();
+  return ["unshipped", "shipped", "delivered", "partially_fulfilled"].includes(st);
+}
+
 export function getPagoEstadoInicial(order) {
   // Pagado explícito
   if (order.payment_status === "paid") return "pagado";
@@ -173,6 +179,7 @@ export function ordenAEnvio(order) {
     datepickerRaw,
     trans:         "",
     pagoEstado:    getPagoEstadoInicial(order),
+    tnEmpaquetado: tnEmpaquetado(order),
     estado:        "sin_asignar",
     tarifaLog:     0,
     bultos:        0,

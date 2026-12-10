@@ -1,5 +1,5 @@
 import { initDb } from "./_firebase.js";
-import { ordenAEnvio, ordenAOtroPedido, parsearDatepicker, getPagoEstadoInicial, clasificarOtro, esEfectivo } from "./_tn.js";
+import { ordenAEnvio, ordenAOtroPedido, parsearDatepicker, getPagoEstadoInicial, clasificarOtro, esEfectivo, tnEmpaquetado } from "./_tn.js";
 
 const TN_TOKEN   = process.env.TN_ACCESS_TOKEN;
 const TN_STOREID = process.env.TN_STORE_ID;
@@ -65,7 +65,9 @@ export default async function handler(req, res) {
     || order?.event
     || "";
 
-  const topicFinal = topic.startsWith("order/") ? topic : "order/created";
+  let topicFinal = topic.startsWith("order/") ? topic : "order/created";
+  // Eventos que traen la orden con otro estado (empaquetado, etc.) se procesan como actualización
+  if (["order/packed", "order/unpacked", "order/in_preparation", "order/fulfilled", "order/edited", "order/paid"].includes(topicFinal)) topicFinal = "order/updated";
   if (!topic) console.log("WEBHOOK_NO_TOPIC - defaulting to order/created", order.id);
 
   console.log("WEBHOOK_IN", JSON.stringify({ topic: topicFinal, orderId: order.id, shipping: order.shipping_option || "" }));
@@ -156,6 +158,8 @@ export default async function handler(req, res) {
           console.log("WEBHOOK DIR_UPDATED", order.id, newDir);
         }
       }
+
+      update.tnEmpaquetado = tnEmpaquetado(order);
 
       const nuevoEstadoPago = getPagoEstadoInicial(order);
       if (data.pagoEstado !== "cuenta_corriente") {

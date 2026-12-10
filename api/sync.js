@@ -55,6 +55,7 @@ export default async function handler(req, res) {
           localidad:     envioFresh.localidad || "",
         };
         // Actualizar pagoEstado solo si no fue manualmente puesto como cuenta_corriente
+        update.tnEmpaquetado = envioFresh.tnEmpaquetado;
         if (data.pagoEstado !== "cuenta_corriente") {
           update.pagoEstado = envioFresh.pagoEstado;
         }

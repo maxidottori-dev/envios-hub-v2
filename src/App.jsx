@@ -1595,6 +1595,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
   const [soloSinEtiqueta,setSoloSinEtiqueta]=useState(false);
   const [soloSinPreparar,setSoloSinPreparar]=useState(false);
   const [soloSinDespachar,setSoloSinDespachar]=useState(false);
+  const [soloSinProcesar,setSoloSinProcesar]=useState(false);
   const [busqueda,setBusqueda]=useState("");
   const [editId,setEditId]=useState(null);
   const [seleccionados,setSeleccionados]=useState(new Set());
@@ -1647,6 +1648,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
     if(soloSinEtiqueta&&(e.origen!=="ML"||/^4\d{10}$/.test(e.nroSeguimiento||"")))return false;
     if(soloSinPreparar&&(e.preparado||e.despachado||!e.trans||e.estado==="cancelado"))return false;
     if(soloSinDespachar&&(e.despachado||e.estado==="cancelado"))return false;
+    if(soloSinProcesar&&!(e.origen==="Tienda Nube"&&e.tnEmpaquetado===false&&e.estado!=="cancelado"))return false;
     if(busqueda){const haystack=norm([e.direccion,e.localidad,e.partido,e.cp,e.id,e.clienteNombre,e.nroSeguimiento,e.nroOrdenTN].filter(Boolean).join(" "));const palabras=norm(busqueda).split(/\s+/).filter(Boolean);return palabras.every(p=>haystack.includes(p));}
     return true;
   });
@@ -1791,8 +1793,13 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
           </>}
           <button onClick={()=>setSoloReprog(!soloReprog)} style={{...S.btnSm(soloReprog,"#fbbf24"),marginLeft:mostrarResumenFlex?"0":"auto"}}>⟳ Reprog.</button>
           {mostrarResumenFlex&&<button onClick={()=>setSoloSinEtiqueta(!soloSinEtiqueta)} style={S.btnSm(soloSinEtiqueta,"#f97316")}>⚠ Sin etiqueta</button>}
-          <button onClick={()=>{setSoloSinPreparar(v=>!v);setSoloSinDespachar(false);}} style={S.btnSm(soloSinPreparar,"#fbbf24")}>📦 Sin preparar</button>
-          <button onClick={()=>{setSoloSinDespachar(v=>!v);setSoloSinPreparar(false);}} style={S.btnSm(soloSinDespachar,"#60a5fa")}>🚚 Sin despachar</button>
+          <div style={{display:"flex",alignItems:"center",gap:"3px",flexWrap:"wrap",padding:"2px 6px",borderRadius:"8px",background:"#131a2e",border:"1px solid #1e2a4a"}}>
+            <span style={{color:"#a5b4fc",fontSize:"0.65rem",fontWeight:700,textTransform:"uppercase",marginRight:"3px"}}>Estado</span>
+            <button onClick={()=>setSoloSinProcesar(v=>!v)} style={S.btnSm(soloSinProcesar,"#9ca3af")} title="Pedidos de Tienda Nube que todavía no se empaquetaron en TN">⏸ Sin procesar</button>
+            <button onClick={()=>setSoloSinPreparar(v=>!v)} style={S.btnSm(soloSinPreparar,"#fbbf24")}>📦 Sin preparar</button>
+            <button onClick={()=>setSoloSinDespachar(v=>!v)} style={S.btnSm(soloSinDespachar,"#60a5fa")}>🚚 Sin despachar</button>
+            {(soloSinProcesar||soloSinPreparar||soloSinDespachar)&&<button onClick={()=>{setSoloSinProcesar(false);setSoloSinPreparar(false);setSoloSinDespachar(false);}} style={{...S.btnSm(false),color:"#6b7280"}}>Limpiar ✕</button>}
+          </div>
           <input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="🔍 Buscar..." style={{...S.input,width:"190px",marginLeft:mostrarResumenFlex?"auto":"0"}}/>
           {enviosHistTab===null
             ?<button onClick={cargarHistoricoTab} disabled={loadingHistTab} title="Carga toda la historia (antes de 60 días)" style={{...S.btnSm(false),background:"#1e1b4b",borderColor:"#4338ca",color:"#a5b4fc",fontSize:"0.65rem",whiteSpace:"nowrap"}}>{loadingHistTab?"⏳":"🔍 +Histórico"}</button>
@@ -2065,6 +2072,9 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
                     {e.linkML&&<a href={e.linkML} target="_blank" rel="noreferrer" onClick={ev=>ev.stopPropagation()} title="Ver en ML" style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:"26px",height:"26px",borderRadius:"6px",background:"#0f1420",border:"1px solid #252d40",textDecoration:"none",flexShrink:0}}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6366f1" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>}
                     {!modoSel&&esAdmin&&<button onClick={ev=>{ev.stopPropagation();eliminar(e.id);}} style={{...S.btnSm(false),padding:"1px 6px",fontSize:"0.68rem",color:"#f87171"}}>x</button>}
                   </div>
+                  {esTN&&typeof e.tnEmpaquetado==="boolean"&&e.estado!=="cancelado"&&!e.despachado&&!e.preparado&&(e.tnEmpaquetado
+                    ?<span title="Empaquetado en Tienda Nube: ya aparece en Expedición" style={{background:"#0c1a2e",color:"#38bdf8",border:"1px solid #0c4a6e",borderRadius:"4px",padding:"0 5px",fontSize:"0.68rem",fontWeight:700}}>📨 Enviado a preparar</span>
+                    :<span title="Todavía no está empaquetado en Tienda Nube: no aparece en Expedición" style={{background:"#1a1f2e",color:"#9ca3af",border:"1px solid #374151",borderRadius:"4px",padding:"0 5px",fontSize:"0.68rem",fontWeight:700}}>⏸ Sin procesar</span>)}
                   {e.preparado
                     ?<span style={{color:"#60a5fa",fontSize:"0.68rem",fontWeight:700}}>{e.bultos||1} bulto{(e.bultos||1)===1?"":"s"}</span>
                     :<span style={{background:"#1c1200",color:"#fbbf24",border:"1px solid #78350f",borderRadius:"4px",padding:"0 5px",fontSize:"0.68rem",fontWeight:700}}>📦 Sin preparar</span>
@@ -8732,7 +8742,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
   const ayer=()=>{const d=new Date(hoy+"T00:00:00");d.setDate(d.getDate()-1);return d.toISOString().split("T")[0];};
   const manana=()=>{const d=new Date(hoy+"T00:00:00");d.setDate(d.getDate()+1);return d.toISOString().split("T")[0];};
 
-  const deFecha=useMemo(()=>envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f===fecha&&getEstado(e)==="asignado"&&e.origen!=="ML";}),[envios,fecha]);
+  const deFecha=useMemo(()=>envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f===fecha&&getEstado(e)==="asignado"&&e.origen!=="ML"&&!(e.origen==="Tienda Nube"&&e.tnEmpaquetado===false);}),[envios,fecha]);
   const flexFecha=useMemo(()=>envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return e.origen==="ML"&&f===fecha&&getEstado(e)==="asignado";}),[envios,fecha]);
   const todosLista=useMemo(()=>[...deFecha,...flexFecha],[deFecha,flexFecha]);
 
