@@ -47,6 +47,20 @@ export function tnEmpaquetado(order) {
   return ["unshipped", "shipped", "delivered", "partially_fulfilled"].includes(st);
 }
 
+// Versión con consulta a TN: si shipping_status no alcanza (pedidos con pago pendiente, por ejemplo),
+// mira los fulfillment orders del pedido, cuyo estado PACKED/DISPATCHED/... es la fuente más confiable.
+export async function tnEmpaquetadoApi(order, storeId, token) {
+  if (tnEmpaquetado(order)) return true;
+  try {
+    const r = await fetch(`https://api.tiendanube.com/v1/${storeId}/orders/${order.id}/fulfillment-orders`, {
+      headers: { "Authentication": `bearer ${token}`, "User-Agent": "EnviosHub (maxidottori@gmail.com)" }
+    });
+    if (!r.ok) return false;
+    const fos = await r.json();
+    return Array.isArray(fos) && fos.some(f => ["PACKED", "DISPATCHED", "DELIVERED", "READY_FOR_PICKUP"].includes(String(f.status || "").toUpperCase()));
+  } catch (e) { return false; }
+}
+
 export function getPagoEstadoInicial(order) {
   // Pagado explícito
   if (order.payment_status === "paid") return "pagado";

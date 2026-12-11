@@ -1,6 +1,6 @@
 import { exigirAuth } from "./_auth.js";
 import { initDb } from "./_firebase.js";
-import { ordenAEnvio } from "./_tn.js";
+import { ordenAEnvio, tnEmpaquetadoApi } from "./_tn.js";
 
 const TN_TOKEN   = process.env.TN_ACCESS_TOKEN;
 const TN_STOREID = process.env.TN_STORE_ID;
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
           localidad:     envioFresh.localidad || "",
         };
         // Actualizar pagoEstado solo si no fue manualmente puesto como cuenta_corriente
-        update.tnEmpaquetado = envioFresh.tnEmpaquetado;
+        update.tnEmpaquetado = envioFresh.tnEmpaquetado || (await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN));
         if (data.pagoEstado !== "cuenta_corriente") {
           update.pagoEstado = envioFresh.pagoEstado;
         }

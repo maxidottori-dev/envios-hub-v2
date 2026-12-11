@@ -1,5 +1,5 @@
 import { initDb } from "./_firebase.js";
-import { ordenAEnvio, ordenAOtroPedido, parsearDatepicker, getPagoEstadoInicial, clasificarOtro, esEfectivo, tnEmpaquetado } from "./_tn.js";
+import { ordenAEnvio, ordenAOtroPedido, parsearDatepicker, getPagoEstadoInicial, clasificarOtro, esEfectivo, tnEmpaquetado, tnEmpaquetadoApi } from "./_tn.js";
 
 const TN_TOKEN   = process.env.TN_ACCESS_TOKEN;
 const TN_STOREID = process.env.TN_STORE_ID;
@@ -66,6 +66,7 @@ export default async function handler(req, res) {
     || "";
 
   let topicFinal = topic.startsWith("order/") ? topic : "order/created";
+  const topicOrig = topicFinal;
   // Eventos que traen la orden con otro estado (empaquetado, etc.) se procesan como actualización
   if (["order/packed", "order/unpacked", "order/in_preparation", "order/fulfilled", "order/edited", "order/paid"].includes(topicFinal)) topicFinal = "order/updated";
   if (!topic) console.log("WEBHOOK_NO_TOPIC - defaulting to order/created", order.id);
@@ -159,7 +160,11 @@ export default async function handler(req, res) {
         }
       }
 
-      update.tnEmpaquetado = tnEmpaquetado(order);
+      // Empaquetado en TN: el evento packed/unpacked manda; si no, se consulta a TN (shipping_status + fulfillment orders)
+      update.tnEmpaquetado = topicOrig === "order/packed" ? true
+        : topicOrig === "order/unpacked" ? false
+        : await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN);
+      console.log("WEBHOOK EMPAQUETADO", order.id, { topic: topicOrig, shippingStatus: order.shipping_status || "", tnEmpaquetado: update.tnEmpaquetado });
 
       const nuevoEstadoPago = getPagoEstadoInicial(order);
       if (data.pagoEstado !== "cuenta_corriente") {
