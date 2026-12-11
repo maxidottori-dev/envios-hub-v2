@@ -5644,6 +5644,7 @@ function TabCtasCtes({envios,lc,sesion=null,pagosInicial=[],facturaClientes={},s
   const [sortCC,setSortCC]=useState({col:"saldo",dir:"desc"});
   const [modalPago,setModalPago]=useState(null);
   const [limites,setLimites]=useState({});
+  const [telefonosCC,setTelefonosCC]=useState({}); // teléfono de contacto propio de la cuenta corriente, por cliente
   const [loadingLim,setLoadingLim]=useState(true);
   const [syncPagos,setSyncPagos]=useState(null); // null | "confirm" | "cargando" | {actualizados, pendientes, errores, detalle}
   const [syncDetalleOpen,setSyncDetalleOpen]=useState(false);
@@ -5724,12 +5725,20 @@ function TabCtasCtes({envios,lc,sesion=null,pagosInicial=[],facturaClientes={},s
 
   useEffect(()=>{
     const unsub=onSnapshot(doc(db,"config","ctasCtes"),snap=>{
-      if(snap.exists())setLimites(snap.data().limites||{});
+      if(snap.exists()){setLimites(snap.data().limites||{});setTelefonosCC(snap.data().telefonos||{});}
       setLoadingLim(false);
     });
     return()=>unsub();
   },[]);
 
+  const setTelefonoCC=(key,tel)=>{
+    const t=String(tel||"").trim();
+    if((telefonosCC[key]||"")===t)return;
+    const next={...telefonosCC};
+    if(t)next[key]=t;else delete next[key];
+    setTelefonosCC(next);
+    setDoc(doc(db,"config","ctasCtes"),{telefonos:next},{merge:true}).catch(console.error);
+  };
   const setLimiteCliente=(key,dias)=>{
     const next={...limites,[key]:parseInt(dias)||15};
     setLimites(next);
@@ -5897,6 +5906,19 @@ function TabCtasCtes({envios,lc,sesion=null,pagosInicial=[],facturaClientes={},s
                 {c.logisticas.length>0&&<span>Logisticas: {c.logisticas.join(", ")} · </span>}
                 Limite alerta: <input type="number" min="1" max="90" value={c.limite} onChange={ev=>setLimiteCliente(c.key,ev.target.value)} style={{...S.input,width:"48px",padding:"1px 6px",fontSize:"0.72rem",height:"20px",display:"inline-block"}}/> días
               </div>
+              {(()=>{
+                const telCli=(c.envios||[]).map(e=>e.telefono).find(t=>t&&String(t).trim())||"";
+                const telCC=telefonosCC[c.key]||"";
+                return(
+                  <div style={{fontSize:"0.72rem",color:"#6b7280",marginTop:"4px",display:"flex",alignItems:"center",gap:"6px",flexWrap:"wrap"}}>
+                    📞 Teléfono de contacto:
+                    <input key={c.key+"|"+telCC} defaultValue={telCC} placeholder={telCli||"Sin teléfono"} onBlur={ev=>setTelefonoCC(c.key,ev.target.value)} onKeyDown={ev=>{if(ev.key==="Enter")ev.target.blur();}} style={{...S.input,width:"170px",padding:"1px 6px",fontSize:"0.72rem",height:"20px",display:"inline-block"}}/>
+                    {telCC
+                      ?<>{telCli&&telCC!==telCli&&<span>· del cliente: {telCli}</span>}<button onClick={()=>setTelefonoCC(c.key,"")} style={{...S.btnSm(false),fontSize:"0.62rem",padding:"0 6px",height:"18px"}}>Usar el del cliente</button></>
+                      :<span>{telCli?"(usa el del cliente)":""}</span>}
+                  </div>
+                );
+              })()}
             </div>
             <div style={{display:"flex",gap:"0.75rem",flexWrap:"wrap",alignItems:"flex-end"}}>
               <div style={{textAlign:"right"}}>
