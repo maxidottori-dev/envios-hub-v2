@@ -1283,6 +1283,12 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
   const handleDesconfirmar=()=>onSave({...e,importeOverride:costoOverride||null,estadoPago:envio.estadoPago==="abonado"?"confirmado":null,estadoPagoFecha:null});
   const pagoOk = puedeAsignar(e);
   const autorizarCC=()=>setE(p=>({...p,pagoEstado:"cuenta_corriente"}));
+  // Solo admin: saca el pedido de Cuenta Corriente. Si el pago era en efectivo vuelve a cobro en efectivo; si no, a "pago pendiente".
+  const desactivarCC=()=>{
+    const efectivo=String(e.formaPago||"").toUpperCase().includes("EFECTIVO");
+    if(!window.confirm(efectivo?"¿Sacar este pedido de Cuenta Corriente? Vuelve a cobro en efectivo. Después tocá Guardar.":"¿Sacar este pedido de Cuenta Corriente? Queda con pago pendiente. Después tocá Guardar."))return;
+    setE(p=>({...p,pagoEstado:efectivo?"pagado":"pendiente",esCC:false,importeCC:0,...(efectivo?{cobranza:p.importeOrden||p.cobranza||null}:{})}));
+  };
   const cambiarEfectivoACC=()=>setE(p=>({...p,pagoEstado:"cuenta_corriente",cobranza:null,importeCC:p.importeCC||p.importeOrden||0}));
   return(
     <div style={{background:"#12172a",border:"1px solid #6366f1",borderRadius:"12px",padding:"0.9rem 1rem",marginTop:"2px"}}>
@@ -1343,6 +1349,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
       {esTN && e.pagoEstado === "cuenta_corriente" && (
         <div style={{background:"#130d2a",border:"1px solid #a78bfa",borderRadius:"10px",padding:"0.5rem 1rem",marginBottom:"0.75rem",display:"flex",alignItems:"center",gap:"0.5rem"}}>
           <span style={{color:"#a78bfa",fontWeight:700,fontSize:"0.82rem"}}>✓ Autorizado como Cuenta Corriente</span>
+          {esAdmin&&<button onClick={desactivarCC} style={{...S.btn(false),marginLeft:"auto",padding:"0.3rem 0.8rem",fontSize:"0.72rem",color:"#f87171",border:"1px solid #7f1d1d",whiteSpace:"nowrap"}}>Desactivar Cta. Corriente</button>}
         </div>
       )}
       {esTN && e.pagoEstado === "pagado" && e.cobranza > 0 && (
