@@ -5913,6 +5913,7 @@ function TabCtasCtes({envios,lc,sesion=null,pagosInicial=[],facturaClientes={},s
                   <div style={{fontSize:"0.72rem",color:"#6b7280",marginTop:"4px",display:"flex",alignItems:"center",gap:"6px",flexWrap:"wrap"}}>
                     📞 Teléfono de contacto:
                     <input key={c.key+"|"+telCC} defaultValue={telCC} placeholder={telCli||"Sin teléfono"} onBlur={ev=>setTelefonoCC(c.key,ev.target.value)} onKeyDown={ev=>{if(ev.key==="Enter")ev.target.blur();}} style={{...S.input,width:"170px",padding:"1px 6px",fontSize:"0.72rem",height:"20px",display:"inline-block"}}/>
+                    {(telCC||telCli)&&<button title="Copiar teléfono" onClick={ev=>{const btn=ev.currentTarget;const num=telCC||telCli;const ok=()=>{btn.textContent="✓ Copiado";setTimeout(()=>{btn.textContent="📋 Copiar";},1500);};try{navigator.clipboard.writeText(String(num)).then(ok,()=>alert("No se pudo copiar. Teléfono: "+num));}catch(e){alert("No se pudo copiar. Teléfono: "+num);}}} style={{...S.btnSm(false,"#38bdf8"),fontSize:"0.62rem",padding:"0 8px",height:"18px"}}>📋 Copiar</button>}
                     {telCC
                       ?<>{telCli&&telCC!==telCli&&<span>· del cliente: {telCli}</span>}<button onClick={()=>setTelefonoCC(c.key,"")} style={{...S.btnSm(false),fontSize:"0.62rem",padding:"0 6px",height:"18px"}}>Usar el del cliente</button></>
                       :<span>{telCli?"(usa el del cliente)":""}</span>}
