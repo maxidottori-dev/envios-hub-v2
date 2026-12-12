@@ -161,10 +161,26 @@ export default async function handler(req, res) {
       }
 
       // Empaquetado en TN: el evento packed/unpacked manda; si no, se consulta a TN (shipping_status + fulfillment orders)
-      update.tnEmpaquetado = topicOrig === "order/packed" ? true
-        : topicOrig === "order/unpacked" ? false
-        : await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN);
-      console.log("WEBHOOK EMPAQUETADO", order.id, { topic: topicOrig, shippingStatus: order.shipping_status || "", tnEmpaquetado: update.tnEmpaquetado });
+      if (topicOrig === "order/packed") update.tnEmpaquetado = true;
+      else if (topicOrig === "order/unpacked") update.tnEmpaquetado = false;
+      else {
+        // Evento genérico (pago, edición, etc.): puede llegar desordenado respecto de "packed". Solo puede MARCAR empaquetado;
+        // desmarcarlo lo hace únicamente el evento "unpacked" (o la sincronización manual).
+        let emp = await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN);
+        if (!emp) {
+          // TN a veces avisa antes de terminar de aplicar el cambio: se vuelve a mirar a los 2 segundos
+          await new Promise(r => setTimeout(r, 2000));
+          try {
+            const r2 = await fetch(`https://api.tiendanube.com/v1/${TN_STOREID}/orders/${order.id}`, {
+              headers: { "Authentication": `bearer ${TN_TOKEN}`, "User-Agent": "EnviosHub (maxidottori@gmail.com)" }
+            });
+            if (r2.ok) emp = await tnEmpaquetadoApi(await r2.json(), TN_STOREID, TN_TOKEN);
+          } catch (e) { console.log("WEBHOOK EMPAQUETADO recheck error", e.message); }
+        }
+        if (emp) update.tnEmpaquetado = true;
+        else if (data.tnEmpaquetado !== true) update.tnEmpaquetado = false;
+      }
+      console.log("WEBHOOK EMPAQUETADO", order.id, { topic: topicOrig, shippingStatus: order.shipping_status || "", tnEmpaquetado: update.tnEmpaquetado ?? "sin cambio (ya estaba empaquetado)" });
 
       const nuevoEstadoPago = getPagoEstadoInicial(order);
       if (data.pagoEstado !== "cuenta_corriente") {

@@ -55,10 +55,13 @@ export async function tnEmpaquetadoApi(order, storeId, token) {
     const r = await fetch(`https://api.tiendanube.com/v1/${storeId}/orders/${order.id}/fulfillment-orders`, {
       headers: { "Authentication": `bearer ${token}`, "User-Agent": "EnviosHub (maxidottori@gmail.com)" }
     });
-    if (!r.ok) return false;
+    if (!r.ok) { console.log("TN_EMPAQ_CHECK", order.id, "fulfillment-orders HTTP " + r.status); return false; }
     const fos = await r.json();
-    return Array.isArray(fos) && fos.some(f => ["PACKED", "DISPATCHED", "DELIVERED", "READY_FOR_PICKUP"].includes(String(f.status || "").toUpperCase()));
-  } catch (e) { return false; }
+    const estados = Array.isArray(fos) ? fos.map(f => String(f.status || "")) : [];
+    const ok = estados.some(st => ["PACKED", "DISPATCHED", "DELIVERED", "READY_FOR_PICKUP"].includes(st.toUpperCase()));
+    console.log("TN_EMPAQ_CHECK", order.id, { shippingStatus: order.shipping_status || "", paymentStatus: order.payment_status || "", fulfillmentOrders: estados, empaquetado: ok });
+    return ok;
+  } catch (e) { console.log("TN_EMPAQ_CHECK", order.id, "error " + e.message); return false; }
 }
 
 export function getPagoEstadoInicial(order) {
