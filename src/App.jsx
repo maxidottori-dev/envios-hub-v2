@@ -1603,6 +1603,16 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
   const [soloSinPreparar,setSoloSinPreparar]=useState(false);
   const [soloSinDespachar,setSoloSinDespachar]=useState(false);
   const [soloSinProcesar,setSoloSinProcesar]=useState(false);
+  const [sincTN,setSincTN]=useState(null); // null | "cargando" | texto de resultado
+  const sincronizarTN=async()=>{
+    setSincTN("cargando");
+    try{
+      const r=await apiFetch("/api/sync");
+      const d=await r.json().catch(()=>({}));
+      setSincTN(r.ok?`✓ Actualizado desde TN (${d.actualizados??0} pedidos revisados)`:"⚠ "+(d.error||"No se pudo actualizar"));
+    }catch(err){setSincTN("⚠ Error de conexión");}
+    setTimeout(()=>setSincTN(null),6000);
+  };
   const [busqueda,setBusqueda]=useState("");
   const [editId,setEditId]=useState(null);
   const [seleccionados,setSeleccionados]=useState(new Set());
@@ -1805,6 +1815,8 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
             <button onClick={()=>setSoloSinProcesar(v=>!v)} style={S.btnSm(soloSinProcesar,"#9ca3af")} title="Pedidos de Tienda Nube que todavía no se empaquetaron en TN">⏸ Sin procesar</button>
             <button onClick={()=>setSoloSinPreparar(v=>!v)} style={S.btnSm(soloSinPreparar,"#fbbf24")}>📦 Sin preparar</button>
             <button onClick={()=>setSoloSinDespachar(v=>!v)} style={S.btnSm(soloSinDespachar,"#60a5fa")}>🚚 Sin despachar</button>
+            {esAdmin&&<button onClick={sincronizarTN} disabled={sincTN==="cargando"} title="Vuelve a leer desde Tienda Nube el estado de empaquetado de los pedidos abiertos" style={{...S.btnSm(false,"#38bdf8"),fontSize:"0.68rem"}}>{sincTN==="cargando"?"⏳ Actualizando…":"🔄 Actualizar desde TN"}</button>}
+            {sincTN&&sincTN!=="cargando"&&<span style={{fontSize:"0.68rem",color:sincTN.startsWith("✓")?"#10b981":"#f59e0b"}}>{sincTN}</span>}
             {(soloSinProcesar||soloSinPreparar||soloSinDespachar)&&<button onClick={()=>{setSoloSinProcesar(false);setSoloSinPreparar(false);setSoloSinDespachar(false);}} style={{...S.btnSm(false),color:"#6b7280"}}>Limpiar ✕</button>}
           </div>
           <input value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="🔍 Buscar..." style={{...S.input,width:"190px",marginLeft:mostrarResumenFlex?"auto":"0"}}/>
@@ -12569,6 +12581,22 @@ export default function App(){
         .then(d=>{if(d?.actualizados>0||d?.archivados>0)console.log(nombre+":",d);})
         .catch(err=>console.warn(nombre+" error:",err));
     };
+    // Red de seguridad del estado "empaquetado en TN": cada 5 min, solo en horario de trabajo (7 a 21 h)
+    const syncEmpaquetado=()=>{
+      if(sesion?.rol!=="admin"&&sesion?.rol!=="colaborador")return;
+      if(document.visibilityState!=="visible")return;
+      const h=new Date().getHours();if(h<7||h>=21)return;
+      const key="envhub_sync_empaquetado";
+      try{
+        const last=Number(localStorage.getItem(key)||0);
+        if(Date.now()-last<5*60*1000-5000)return;
+        localStorage.setItem(key,String(Date.now()));
+      }catch(e){}
+      apiFetch("/api/sync-pagos-pendientes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({modo:"empaquetado"})})
+        .then(r=>r.json()).then(d=>{if(d?.actualizados>0)console.log("sync-empaquetado:",d);}).catch(()=>{});
+    };
+    syncEmpaquetado();
+    const empInterval=setInterval(syncEmpaquetado,5*60*1000);
     const syncAll=()=>{
       if(sesion?.rol!=="admin"&&sesion?.rol!=="colaborador")return;
       correrSync("sync-otros-archivados");
@@ -12577,7 +12605,7 @@ export default function App(){
     };
     syncAll();
     const syncInterval=setInterval(syncAll,30*60*1000);
-    return()=>{unsub();clearInterval(syncInterval);};
+    return()=>{unsub();clearInterval(syncInterval);clearInterval(empInterval);};
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[sesion?.rol,puedeSuscribir]);
   useEffect(()=>{

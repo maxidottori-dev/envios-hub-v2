@@ -17,6 +17,9 @@ export default async function handler(req, res) {
   let db;
   try { db = initDb(); } catch(e) { return res.status(500).json({ error: "Firebase init failed", detail: e.message }); }
 
+  // Modo liviano: reconciliar el estado "empaquetado en TN" (red de seguridad por si un aviso de TN se pierde o llega desordenado).
+  if (req.body?.modo === "empaquetado") return reconciliarEmpaquetado(db, res);
+
   // Caso 1: pagos online pendientes
   let snapPendientes;
   try {
@@ -126,4 +129,42 @@ export default async function handler(req, res) {
   }));
 
   return res.status(200).json({ ok: true, revisados: todos.length, actualizados });
+}
+
+
+// Pide a TN los pedidos abiertos ya empaquetados (shipping_status "unfulfilled" = empaquetado, sin despachar) con UNA consulta
+// paginada, y marca tnEmpaquetado=true en los envíos de EnviosHub que todavía figuran sin procesar.
+// (La vuelta a "sin empaquetar" la maneja el aviso order/unpacked y el botón manual "Actualizar desde TN".)
+async function reconciliarEmpaquetado(db, res) {
+  const empaquetados = new Set();
+  try {
+    for (let page = 1; page <= 5; page++) {
+      const r = await fetch(`https://api.tiendanube.com/v1/${TN_STOREID}/orders?status=open&shipping_status=unfulfilled&per_page=200&page=${page}&fields=id`, {
+        headers: { "Authentication": `bearer ${TN_TOKEN}`, "User-Agent": "EnviosHub (maxidottori@gmail.com)" }
+      });
+      if (!r.ok) break;
+      const lista = await r.json();
+      if (!Array.isArray(lista) || !lista.length) break;
+      lista.forEach(o => empaquetados.add(String(o.id)));
+      if (lista.length < 200) break;
+    }
+  } catch (e) {
+    return res.status(502).json({ error: "TN no respondió", detail: e.message });
+  }
+  if (!empaquetados.size) return res.status(200).json({ ok: true, empaquetadosTN: 0, actualizados: 0 });
+
+  let snap;
+  try {
+    snap = await db.collection("envios").where("origen", "==", "Tienda Nube").where("tnEmpaquetado", "==", false).get();
+  } catch (e) {
+    return res.status(500).json({ error: "Firestore query failed", detail: e.message });
+  }
+  let actualizados = 0;
+  for (const d of snap.docs) {
+    if (!empaquetados.has(String(d.id))) continue;
+    await d.ref.update({ tnEmpaquetado: true });
+    actualizados++;
+    console.log("RECONCILIAR_EMPAQUETADO", d.id);
+  }
+  return res.status(200).json({ ok: true, empaquetadosTN: empaquetados.size, pendientesFirestore: snap.size, actualizados });
 }
