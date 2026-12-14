@@ -12880,7 +12880,18 @@ export default function App(){
     console.log("[AsigTN] guardando",asignadosConLote.length,"envíos →",asignadosConLote.map(e=>({id:e.id,fecha:e.fecha,turno:e.turno,trans:e.trans,estado:e.estado})));
     try{
       const batch=writeBatch(db);
-      asignadosConLote.forEach(e=>batch.set(doc(db,"envios",e.id),e));
+      // Pedidos que ya existen: se escriben SOLO los campos de asignación, con merge. Escribir el documento entero desde la copia
+      // que se cargó al abrir la pantalla pisaba cambios hechos mientras tanto (pago acreditado, empaquetado en TN, cobranza, etc.).
+      // Pedidos nuevos (importación): documento completo.
+      const CAMPOS_ASIG=["trans","fecha","turno","notaPendiente","estado","asignadoPor","sinFechaManual","loteImportacion"];
+      const vivos=new Set((envios||[]).map(x=>x.id));
+      asignadosConLote.forEach(e=>{
+        if(vivos.has(e.id)){
+          const parcial={};
+          CAMPOS_ASIG.forEach(k=>{if(e[k]!==undefined)parcial[k]=e[k];});
+          batch.set(doc(db,"envios",e.id),parcial,{merge:true});
+        }else batch.set(doc(db,"envios",e.id),e);
+      });
       await batch.commit();
       console.log("[AsigTN] batch.commit() OK");
     }catch(err){
@@ -12890,10 +12901,9 @@ export default function App(){
     }
     // Sincronizar la cola local con lo que acabamos de guardar
     if(saveTimerRef.current){clearTimeout(saveTimerRef.current);saveTimerRef.current=null;}
-    asignadosConLote.forEach(e=>saveQueue.current.set(e.id,e));
     // Actualizar estado local
     const asigMap=new Map(asignadosConLote.map(e=>[e.id,e]));
-    setEnviosLocal(prev=>prev.map(e=>asigMap.has(e.id)?asigMap.get(e.id):e));
+    setEnviosLocal(prev=>prev.map(e=>{const n=asigMap.get(e.id);if(!n)return e;const parcial={};["trans","fecha","turno","notaPendiente","estado","asignadoPor","sinFechaManual","loteImportacion"].forEach(k=>{if(n[k]!==undefined)parcial[k]=n[k];});return {...e,...parcial};}));
     setPantalla("dashboard");setTab("envios");mostrarToast(asignadosConLote.length+" envios guardados");
     // Enviar a ML Armado ahora que los envíos están guardados con logística completa
     if(pendingMLFile){
