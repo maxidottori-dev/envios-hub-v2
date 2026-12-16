@@ -79,6 +79,7 @@ export default async function handler(req, res) {
       const resp = await fetch(`https://api.tiendanube.com/v1/${TN_STOREID}/orders/${order.id}`, {
         headers: { "Authentication": `bearer ${TN_TOKEN}`, "User-Agent": "EnviosHub (maxidottori@gmail.com)" }
       });
+      console.log("IP_ALLOWLIST", resp.headers.get("x-ip-allowlist") || "-", resp.headers.get("x-ip-allowlist-client-ip") || "-");
       if (resp.ok) {
         order = await resp.json();
         console.log("WEBHOOK_FETCHED", JSON.stringify({ orderId: order.id, shipping: order.shipping_option || "", fulfillStatus: order.fulfillments?.[0]?.status || "", packagingStatus: order.packaging_status || order.fulfillment_status || "", orderStatus: order.status || "", paymentStatus: order.payment_status || "" }));
