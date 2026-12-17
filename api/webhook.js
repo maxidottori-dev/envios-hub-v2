@@ -325,6 +325,14 @@ export default async function handler(req, res) {
     if (otroData.estado === "convertido_a_ump") {
       const envioRef = db.collection("envios").doc(String(order.id));
       const envioSnap = await envioRef.get();
+      // Estado de empaquetado en TN del envío convertido: packed/unpacked mandan; si no, se consulta a TN solo cuando falta el dato
+      if (envioSnap.exists) {
+        const d0 = envioSnap.data();
+        let empNuevo = topicOrig === "order/packed" ? true : topicOrig === "order/unpacked" ? false : null;
+        if (empNuevo === null && tnEmpaquetado(order)) empNuevo = true;
+        if (empNuevo === null && typeof d0.tnEmpaquetado !== "boolean") empNuevo = await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN);
+        if (empNuevo !== null && d0.tnEmpaquetado !== empNuevo) await envioRef.update({ tnEmpaquetado: empNuevo });
+      }
       if (envioSnap.exists && order.payment_status === "paid") {
         const envioData = envioSnap.data();
         const update = {};

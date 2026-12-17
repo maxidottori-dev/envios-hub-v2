@@ -10929,6 +10929,8 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
         notasOrden:p.notasOrden,notasCliente:p.notasCliente,datepickerRaw:"",
         fechaVenta:p.fechaVenta,fecha:convFecha,turno:convTurno,
         trans:"",pagoEstado:p.pagoEstado,
+        // Estado de empaquetado en TN: "por_preparar" = todavía sin empaquetar; cualquier otro estado ya lo está
+        tnEmpaquetado:p.estado!=="por_preparar",
         estado:armadorFinal?"preparado":"sin_asignar",
         preparado:!!armadorFinal, // boolean que usa TabSalida para marcar preparado
         tarifaLog:0,bultos:convBultos||1,cambio:null,retiro:null,
