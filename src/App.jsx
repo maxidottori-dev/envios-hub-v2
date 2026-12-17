@@ -13318,11 +13318,14 @@ export default function App(){
                   const etiquetas=res.etiquetas;
                   noProcesadas=res.noProcesadas||[];
                   const loteTs=new Date().toISOString();
+                  const vistasEnEstePDF=new Set();
                   for(const et of etiquetas){
                     if(!et.nroSeguimiento)continue;
-                    const yaPendiente=colectas.some(c=>c.nroSeguimiento===et.nroSeguimiento);
-                    if(yaPendiente)continue; // ya está cargada y pendiente, no duplicar
-                    await addDoc(collection(db,"colectas"),{
+                    const yaPendiente=colectas.some(c=>c.nroSeguimiento===et.nroSeguimiento)||vistasEnEstePDF.has(et.nroSeguimiento);
+                    if(yaPendiente)continue; // ya está cargada y pendiente, o repetida en este mismo PDF: no duplicar
+                    vistasEnEstePDF.add(et.nroSeguimiento);
+                    // setDoc con id propio (en vez de addDoc): si la red se corta y Firestore reintenta, no da "Document already exists"
+                    await setDoc(doc(collection(db,"colectas")),{
                       nroSeguimiento:et.nroSeguimiento,
                       nroVenta:et.nroVenta||"",
                       nroPackId:et.nroPackId||"",
