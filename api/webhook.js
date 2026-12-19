@@ -1,5 +1,5 @@
 import { initDb } from "./_firebase.js";
-import { ordenAEnvio, ordenAOtroPedido, parsearDatepicker, getPagoEstadoInicial, clasificarOtro, esEfectivo, tnEmpaquetado, tnEmpaquetadoApi } from "./_tn.js";
+import { ordenAEnvio, ordenAOtroPedido, parsearDatepicker, getPagoEstadoInicial, clasificarOtro, esEfectivo, tnEmpaquetado, tnEmpaquetadoApi, firmaDireccionTN } from "./_tn.js";
 
 const TN_TOKEN   = process.env.TN_ACCESS_TOKEN;
 const TN_STOREID = process.env.TN_STORE_ID;
@@ -159,6 +159,26 @@ export default async function handler(req, res) {
           console.log("WEBHOOK DIR_UPDATED", order.id, newDir);
         }
       }
+
+      // Cambio de dirección hecho en TN. Se compara contra la última dirección que TN tenía (direccionTN), no contra la de EnviosHub,
+      // para no pisar correcciones manuales. Si el pedido ya está asignado se actualiza igual, salvo que ya haya salido (despachado).
+      try {
+        const fresco = ordenAEnvio(order);
+        const firmaNueva = firmaDireccionTN(fresco);
+        const firmaPrev = data.direccionTN;
+        if (firmaPrev === undefined) {
+          update.direccionTN = firmaNueva; // pedido anterior a este control: solo toma la foto actual
+        } else if (firmaPrev !== firmaNueva) {
+          update.direccionTN = firmaNueva;
+          if (data.trans && !data.despachado && fresco.direccion && fresco.direccion !== "SIN DIRECCION") {
+            update.direccion = fresco.direccion; update.cp = fresco.cp; update.ciudad = fresco.ciudad;
+            update.localidad = fresco.localidad; update.partido = fresco.partido || data.partido; update.provincia = fresco.provincia || data.provincia;
+            update.alertaDireccion = fresco.alertaDireccion;
+            update.dirCambiadaTN = true; update.dirCambiadaTNTs = new Date().toISOString();
+            console.log("WEBHOOK DIR_CAMBIADA_TN", order.id, { antes: data.direccion, ahora: fresco.direccion });
+          }
+        }
+      } catch (e) { console.log("WEBHOOK dir TN error", e.message); }
 
       // Empaquetado en TN: el evento packed/unpacked manda; si no, se consulta a TN (shipping_status + fulfillment orders)
       if (topicOrig === "order/packed") update.tnEmpaquetado = true;
@@ -329,8 +349,12 @@ export default async function handler(req, res) {
       if (envioSnap.exists) {
         const d0 = envioSnap.data();
         let empNuevo = topicOrig === "order/packed" ? true : topicOrig === "order/unpacked" ? false : null;
-        if (empNuevo === null && tnEmpaquetado(order)) empNuevo = true;
-        if (empNuevo === null && typeof d0.tnEmpaquetado !== "boolean") empNuevo = await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN);
+        // Retiros: TN los marca como "ready_for_pickup" en los fulfillment orders aunque shipping_status siga en "unpacked", por eso se consulta siempre.
+        if (empNuevo === null) {
+          const emp = await tnEmpaquetadoApi(order, TN_STOREID, TN_TOKEN);
+          if (emp) empNuevo = true;                                   // un aviso genérico solo puede marcar empaquetado
+          else if (typeof d0.tnEmpaquetado !== "boolean") empNuevo = false; // y completa el dato si faltaba
+        }
         if (empNuevo !== null && d0.tnEmpaquetado !== empNuevo) await envioRef.update({ tnEmpaquetado: empNuevo });
       }
       if (envioSnap.exists && order.payment_status === "paid") {

@@ -64,6 +64,12 @@ export async function tnEmpaquetadoApi(order, storeId, token) {
   } catch (e) { console.log("TN_EMPAQ_CHECK", order.id, "error " + e.message); return false; }
 }
 
+// Huella de la dirección tal como la tiene TN: sirve para detectar que el cliente o el comercio la cambió en TN
+// (distinto de una corrección manual hecha en EnviosHub).
+export function firmaDireccionTN(e) {
+  return [e.direccion, e.cp, e.ciudad, e.localidad].map(x => String(x || "").trim().toLowerCase()).join("|");
+}
+
 export function getPagoEstadoInicial(order) {
   // Pagado explícito
   if (order.payment_status === "paid") return "pagado";
@@ -185,6 +191,7 @@ export function ordenAEnvio(order) {
     partido,
     provincia:     ship.province || order.billing_province || "",
     alertaDireccion: alertaSinDireccion,
+    direccionTN:   firmaDireccionTN({ direccion: dir || "SIN DIRECCION", cp, ciudad, localidad }),
     formaPago,
     importeOrden,
     cobranza:      efectivo ? importeOrden : null,
