@@ -37,7 +37,7 @@ export default async function handler(req, res) {
   // MODO OBSERVACIÓN: si la firma no coincide solo se registra en el log y se procesa igual.
   // Para rechazar firmas inválidas, definir TN_WEBHOOK_ENFORCE=1 (solo después de ver
   // "WEBHOOK_FIRMA_OK" de forma consistente en los logs).
-  const secret = process.env.TN_WEBHOOK_SECRET;
+  const secret = (process.env.TN_WEBHOOK_SECRET || "").trim(); // trim: un espacio o salto de línea pegado junto a la clave rompe la firma
   const firma = String(req.headers["x-linkedstore-hmac-sha256"] || "");
   if (secret) {
     const base = raw ? raw.toString("utf8") : JSON.stringify(order);
@@ -48,6 +48,13 @@ export default async function handler(req, res) {
     for (const [nombre, texto] of Object.entries(variantes)) {
       const calc = crypto.createHmac("sha256", secret).update(texto).digest("hex");
       if (safeEqual(firma, calc)) { ok = nombre; break; }
+    }
+    // Diagnóstico (sin mostrar claves): si no coincide con TN_WEBHOOK_SECRET, se prueba con el access token para saber si se cargó la clave equivocada
+    if (!ok && process.env.TN_ACCESS_TOKEN) {
+      const t = process.env.TN_ACCESS_TOKEN.trim();
+      for (const [nombre, texto] of Object.entries(variantes)) {
+        if (safeEqual(firma, crypto.createHmac("sha256", t).update(texto).digest("hex"))) { console.warn("WEBHOOK_FIRMA_DIAG: coincide con TN_ACCESS_TOKEN (variante " + nombre + "): TN_WEBHOOK_SECRET tiene cargada la clave equivocada"); break; }
+      }
     }
     if (ok) {
       console.log("WEBHOOK_FIRMA_OK variante=" + ok + (raw ? " (body crudo)" : " (body reconstruido)"));
