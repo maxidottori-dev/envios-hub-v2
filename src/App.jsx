@@ -11336,13 +11336,14 @@ function TabSalida({envios,setEnvios,lc,sesion}){
     setLogSel(null);setTurnoSel([]);setLogPreSel(null);setSesionIds([]);setResultado(null);setQrInput("");setSelSalida(new Set());setModalCierre(false);setFirmaData(null);setNotasPendientes({});
   },[]);
 
-  // Agregar envíos seleccionados a la sesión manualmente (sin escanear) — solo admin
+  // Agregar envíos seleccionados a la sesión manualmente (sin escanear) — cualquier usuario, solo NO Flex (los Flex se escanean sí o sí)
   const despacharSeleccionados=useCallback(()=>{
-    if(!selSalida.size)return;
-    setSesionIds(prev=>[...[...selSalida].filter(id=>!prev.includes(id)),...prev]);
+    const idsOk=[...selSalida].filter(id=>{const x=envios.find(v=>v.id===id);return x&&x.origen!=="ML";});
+    if(!idsOk.length)return;
+    setSesionIds(prev=>[...idsOk.filter(id=>!prev.includes(id)),...prev]);
     setSelSalida(new Set());
     beepOK();
-  },[selSalida,setEnvios]);
+  },[selSalida,envios]);
 
   // ── Pedidos del día para la logística + turno seleccionados ───────
   // Los envíos sin turno asignado (legacy) no se excluyen para no trabar pedidos viejos.
@@ -12474,7 +12475,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
           <div style={{fontWeight:700,fontSize:"0.82rem",color:muted,textTransform:"uppercase",letterSpacing:"0.05em",flex:1}}>
             Pendientes · {lotePend.length}
           </div>
-          {esAdmin&&selSalida.size>0&&(
+          {selSalida.size>0&&(
             <button onClick={despacharSeleccionados}
               style={{padding:"0.3rem 0.8rem",borderRadius:"8px",background:`linear-gradient(135deg,${logColor},${logColor}cc)`,border:"none",color:"#fff",fontWeight:700,fontSize:"0.75rem",cursor:"pointer"}}>
               Despachar {selSalida.size} seleccionado{selSalida.size!==1?"s":""}
@@ -12486,13 +12487,13 @@ function TabSalida({envios,setEnvios,lc,sesion}){
           : <div style={{display:"flex",flexDirection:"column",gap:"5px"}}>
               {lotePend.map(e=>{
                 const prep=e.preparado;
-                const selAdmin=esAdmin&&selSalida.has(e.id);
+                const selAdmin=selSalida.has(e.id);
                 return(
                   <div key={e.id} style={{display:"flex",alignItems:"flex-start",gap:"8px",padding:"0.45rem 0.6rem",borderRadius:"7px",
                     background:selAdmin?"#0d0f2a":prep?"#0d0f1a":"transparent",
                     border:`1px solid ${selAdmin?"#6366f1":prep?"#1e293b":"transparent"}`,
                     opacity:prep?1:0.5}}>
-                    {esAdmin&&(
+                    {e.origen!=="ML"&&(
                       <div style={{paddingTop:"2px",flexShrink:0}}>
                         <input type="checkbox" checked={selAdmin} onChange={()=>setSelSalida(prev=>{const n=new Set(prev);n.has(e.id)?n.delete(e.id):n.add(e.id);return n;})}
                           style={{width:"15px",height:"15px",cursor:"pointer",accentColor:logColor}}/>

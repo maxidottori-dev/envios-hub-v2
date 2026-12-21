@@ -70,10 +70,12 @@ export function filaExpress(e) {
   if (sinAltura) motivos.push("Dirección sin altura");
   const nota = normalizarHorario(MAY(e.notasCliente || e.nota || ""));
   const bultos = e.preparado && (e.bultos || 0) > 0 ? `${e.bultos} BULTO${e.bultos > 1 ? "S" : ""}` : "";
-  const obs = [...resto.map(MAY), nota, bultos].filter(Boolean).join(" - ");
+  const retira = typeof e.retiro === "string" ? "RETIRAR DEVOLUCION" : ""; // post venta / retiro pendiente
+  const obs = [...resto.map(MAY), retira, nota, bultos].filter(Boolean).join(" - ");
   if (resto.length) motivos.push("Se movió texto de la dirección a observaciones");
-  const tel = limpiarTelefono(e.telefono);
-  if (tel.length !== 10) motivos.push("Teléfono no tiene 10 dígitos");
+  let tel = limpiarTelefono(e.telefono);
+  if (!tel) tel = "-";
+  else if (tel.length !== 10) motivos.push("Teléfono no tiene 10 dígitos");
   const cp = soloDigitos(e.cp);
   if (!cp) motivos.push("Sin código postal");
   const localidad = MAY(e.localidad || e.ciudad || e.partido);
@@ -109,6 +111,7 @@ export const FORMATOS_LOG_EXT = {
 };
 
 const aNumero = v => {
+  if (String(v ?? "").trim() === "-") return "-";
   const t = String(v ?? "").trim().replace(/\s/g, "");
   if (!t) return "";
   if (/^\d+$/.test(t)) return Number(t);
