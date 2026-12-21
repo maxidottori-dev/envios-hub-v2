@@ -10517,10 +10517,11 @@ function imprimirRotulosTransporte(envio){
   const U=x=>esc(String(x||"").toUpperCase());
   const d=t.destino||{};
   const aSucursal=t.entrega!=="domicilio";
-  const grande=d.localidad||d.ciudad||"";
-  const sub=[(d.ciudad&&d.ciudad!==grande)?d.ciudad:"",d.provincia].filter(Boolean).join(", ");
+  const lim=x=>String(x||"").replace(/\s+/g," ").trim();
+  const grande=lim(d.localidad)||lim(d.ciudad);
+  const sub=[(lim(d.ciudad)&&lim(d.ciudad).toLowerCase()!==grande.toLowerCase())?lim(d.ciudad):"",lim(d.provincia)].filter(Boolean).join(", ");
   const nro=envio.nroOrdenTN||envio.id;
-  const css='@page{size:102mm 152mm;margin:0;}*{box-sizing:border-box;}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;}.r{width:102mm;height:152mm;border:2.5mm solid #000;display:flex;flex-direction:column;page-break-after:always;overflow:hidden;}.r:last-child{page-break-after:auto;}.top{background:#000;color:#fff;display:flex;justify-content:space-between;padding:2.2mm 4mm;font-size:9pt;letter-spacing:.3mm;font-weight:700;}.dest{padding:3mm 4mm 2mm;text-align:center;border-bottom:.8mm solid #000;}.lbl{font-size:8pt;letter-spacing:.6mm;font-weight:700;}.nom{font-size:21pt;font-weight:800;line-height:1.1;margin-top:1mm;word-break:break-word;}.tel{font-size:9pt;margin-top:1mm;}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:2mm 4mm;border-bottom:.8mm solid #000;}.chip{border:.8mm solid #000;padding:.6mm 4mm;font-size:12pt;font-weight:800;letter-spacing:.5mm;}.calle{font-size:17pt;font-weight:800;margin-top:2.5mm;line-height:1.1;word-break:break-word;}.loc{font-size:24pt;font-weight:800;line-height:1.1;margin-top:2.5mm;word-break:break-word;}.prov{font-size:15pt;font-weight:700;margin-top:1.5mm;}.tr{padding:2mm 4mm;text-align:center;border-bottom:.8mm solid #000;}.trn{font-size:20pt;font-weight:800;line-height:1.1;}.bul{background:#000;color:#fff;text-align:center;padding:2mm 0 3mm;}.bn{font-size:30pt;font-weight:800;line-height:1;}';
+  const css='@page{size:102mm 152mm;margin:0;}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;}.r{width:102mm;height:152mm;border:2.5mm solid #000;display:flex;flex-direction:column;page-break-after:always;overflow:hidden;}.r:last-child{page-break-after:auto;}.top{background:#000;color:#fff;display:flex;justify-content:space-between;padding:2.2mm 4mm;font-size:9pt;letter-spacing:.3mm;font-weight:700;}.dest{padding:3mm 4mm 2mm;text-align:center;border-bottom:.8mm solid #000;}.lbl{font-size:8pt;letter-spacing:.6mm;font-weight:700;}.nom{font-size:21pt;font-weight:800;line-height:1.1;margin-top:1mm;word-break:break-word;}.tel{font-size:9pt;margin-top:1mm;}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:2mm 4mm;border-bottom:.8mm solid #000;}.chip{border:.8mm solid #000;padding:.6mm 4mm;font-size:12pt;font-weight:800;letter-spacing:.5mm;}.calle{font-size:17pt;font-weight:800;margin-top:2.5mm;line-height:1.1;word-break:break-word;}.loc{font-size:24pt;font-weight:800;line-height:1.1;margin-top:2.5mm;word-break:break-word;}.prov{font-size:15pt;font-weight:700;margin-top:1.5mm;}.tr{padding:2mm 4mm;text-align:center;border-bottom:.8mm solid #000;}.trn{font-size:20pt;font-weight:800;line-height:1.1;}.bul{background:#000;color:#fff;text-align:center;padding:2mm 0 3mm;}.bn{font-size:30pt;font-weight:800;line-height:1;}';
   const etqs=Array.from({length:bultos},(_,i)=>`
     <div class="r">
       <div class="top"><span>UMPAPEL DISTRIBUIDORA</span><span>PEDIDO ${U(nro)}</span></div>
@@ -11038,7 +11039,7 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
         id:p.id,origen:"Tienda Nube",idTN:p.idTN,nroOrdenTN:p.nroOrdenTN,
         nroSeguimiento:"",linkTN:p.linkTN,linkML:"",
         clienteNombre:p.clienteNombre,telefono:p.telefono,
-        direccion:esTransporte?convTrDir.trim():dirFinal,ciudad:esTransporte?"":p.ciudad,localidad:esTransporte?convTrPartido.trim():p.localidad,
+        direccion:esTransporte?(convTrNombre.trim().toUpperCase()+" - "+convTrDir.trim()):dirFinal,ciudad:esTransporte?"":p.ciudad,localidad:esTransporte?convTrPartido.trim():p.localidad,
         cp:esTransporte?convTrCp.trim():cpFinal,partido:esTransporte?convTrPartido.trim():partidoFinal,provincia:esTransporte?"":p.provincia,alertaDireccion:esTransporte?false:(!dirFinal||!cpFinal),
         ...(esTransporte?{envioTransporte}:{}),
         formaPago:p.formaPago,importeOrden:p.importeOrden,cobranza:null,
