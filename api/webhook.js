@@ -167,14 +167,23 @@ export default async function handler(req, res) {
         const firmaNueva = firmaDireccionTN(fresco);
         const firmaPrev = data.direccionTN;
         if (firmaPrev === undefined) {
-          update.direccionTN = firmaNueva; // pedido anterior a este control: solo toma la foto actual
+          update.direccionTN = firmaNueva; // pedido anterior a este control: toma la foto actual
+          // No sabemos qué tenía TN antes: si la dirección de TN difiere de la de EnviosHub en un pedido asignado,
+          // solo se avisa (no se pisa, podría ser una corrección manual).
+          if (data.trans && !data.despachado && fresco.direccion && fresco.direccion !== "SIN DIRECCION") {
+            const n = x => String(x || "").trim().toLowerCase();
+            if (n(fresco.direccion) !== n(data.direccion) || n(fresco.cp) !== n(data.cp)) {
+              update.dirCambiadaTN = true; update.dirCambiadaTNTs = new Date().toISOString(); update.dirCambiadaTNAviso = fresco.direccion + (fresco.cp ? " (" + fresco.cp + ")" : "");
+              console.log("WEBHOOK DIR_DISTINTA_TN", order.id, { enviosHub: data.direccion, tn: fresco.direccion });
+            }
+          }
         } else if (firmaPrev !== firmaNueva) {
           update.direccionTN = firmaNueva;
           if (data.trans && !data.despachado && fresco.direccion && fresco.direccion !== "SIN DIRECCION") {
             update.direccion = fresco.direccion; update.cp = fresco.cp; update.ciudad = fresco.ciudad;
             update.localidad = fresco.localidad; update.partido = fresco.partido || data.partido; update.provincia = fresco.provincia || data.provincia;
             update.alertaDireccion = fresco.alertaDireccion;
-            update.dirCambiadaTN = true; update.dirCambiadaTNTs = new Date().toISOString();
+            update.dirCambiadaTN = true; update.dirCambiadaTNTs = new Date().toISOString(); update.dirCambiadaTNAviso = null;
             console.log("WEBHOOK DIR_CAMBIADA_TN", order.id, { antes: data.direccion, ahora: fresco.direccion });
           }
         }

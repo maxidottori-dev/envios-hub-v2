@@ -2024,7 +2024,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
                     {!e.partido&&getEstado(e)!=="cancelado"&&<Bdg label="Sin partido" bg="#1c0a00" t="#fb923c"/>}
                     {e.estadoLiq==="cancelado_liq"&&<Bdg label="Sin cargo" bg="#1c0a0a" t="#f87171" style={{border:"1px solid #f87171"}}/>}
                     {e.estadoLiq==="no_abonado"&&<Bdg label="No abonado" bg="#1c1400" t="#f59e0b" style={{border:"1px solid #f59e0b"}}/>}
-                    {e.dirCambiadaTN&&e.dirCambiadaTNTs&&(Date.now()-new Date(e.dirCambiadaTNTs).getTime())<48*3600*1000&&<Bdg label="📍 Dirección cambiada en TN" bg="#1c1200" t="#fbbf24" style={{border:"1px solid #78350f"}}/>}
+                    {e.dirCambiadaTN&&e.dirCambiadaTNTs&&(Date.now()-new Date(e.dirCambiadaTNTs).getTime())<48*3600*1000&&<Bdg label={e.dirCambiadaTNAviso?"📍 TN tiene otra dirección: "+e.dirCambiadaTNAviso:"📍 Dirección cambiada en TN"} bg="#1c1200" t="#fbbf24" style={{border:"1px solid #78350f"}}/>}
                     {getPagoEstado(e)==="pendiente"&&<Bdg label="Pago pendiente" bg="#1c0a00" t="#fb923c" style={{border:"1px solid #fb923c"}}/>}
                     {getPagoEstado(e)==="cuenta_corriente"&&<Bdg label="Cta. Corriente" bg="#130d2a" t="#a78bfa"/>}
                     {facturaClientes[mkClienteKey(e.clienteNombre)]&&e.trans&&!e.nroFactura&&<Bdg label="FC ⚠" bg="#1c0d00" t="#fb923c" style={{border:"1px solid #c2410c",fontWeight:800}}/>}
