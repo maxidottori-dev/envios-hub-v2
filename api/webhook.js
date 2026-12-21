@@ -19,13 +19,16 @@ async function leerRaw(req) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  // Body: crudo (para firmar) o ya parseado si la plataforma lo hizo igual.
+  // Body: se lee PRIMERO el crudo desde el stream (sin tocar req.body, que en Vercel se parsea de forma perezosa al accederlo
+  // y consume el stream). Los bytes originales son los que firma TN. Si el stream ya fue consumido, se usa req.body.
   let raw = null, order = null;
-  if (req.body && typeof req.body === "object" && Object.keys(req.body).length) {
-    order = req.body;
-  } else {
-    raw = await leerRaw(req);
+  try { raw = await leerRaw(req); } catch { raw = null; }
+  if (raw && raw.length) {
     try { order = JSON.parse(raw.toString("utf8") || "{}"); } catch { order = null; }
+  } else {
+    raw = null;
+    if (req.body && typeof req.body === "object" && Object.keys(req.body).length) order = req.body;
+    else if (typeof req.body === "string") { try { order = JSON.parse(req.body); } catch { order = null; } }
   }
 
   // Verificación de firma HMAC-SHA256 (header x-linkedstore-hmac-sha256) con TN_WEBHOOK_SECRET.
