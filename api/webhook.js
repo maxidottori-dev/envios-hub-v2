@@ -143,7 +143,9 @@ export default async function handler(req, res) {
         if (!data.turno) update.turno = turno;
       }
 
-      if (!data.trans) {
+      // Envíos por transporte: la dirección del envío es la del transporte, no la del pedido; TN no la pisa
+      const esTransporte = !!data.envioTransporte;
+      if (!data.trans && !esTransporte) {
         const ship = order.shipping_address || {};
         const calleNum  = [ship.address, ship.number].filter(Boolean).join(" ");
         const pisoDepto = ship.floor ? "Piso/Dto " + ship.floor : "";
@@ -163,6 +165,7 @@ export default async function handler(req, res) {
       // Cambio de dirección hecho en TN. Se compara contra la última dirección que TN tenía (direccionTN), no contra la de EnviosHub,
       // para no pisar correcciones manuales. Si el pedido ya está asignado se actualiza igual, salvo que ya haya salido (despachado).
       try {
+        if (esTransporte) throw new Error("envio por transporte: se omite control de direccion");
         const fresco = ordenAEnvio(order);
         const firmaNueva = firmaDireccionTN(fresco);
         const firmaPrev = data.direccionTN;
@@ -187,7 +190,7 @@ export default async function handler(req, res) {
             console.log("WEBHOOK DIR_CAMBIADA_TN", order.id, { antes: data.direccion, ahora: fresco.direccion });
           }
         }
-      } catch (e) { console.log("WEBHOOK dir TN error", e.message); }
+      } catch (e) { if (!esTransporte) console.log("WEBHOOK dir TN error", e.message); }
 
       // Empaquetado en TN: el evento packed/unpacked manda; si no, se consulta a TN (shipping_status + fulfillment orders)
       if (topicOrig === "order/packed") update.tnEmpaquetado = true;

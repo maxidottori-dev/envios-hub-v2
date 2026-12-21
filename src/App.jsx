@@ -1604,6 +1604,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
       {(e.bultos>0||e.origen==="Manual")&&<div style={{marginBottom:"0.65rem",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
         <div style={{color:"#6b7280",fontSize:"0.72rem"}}>{e.bultos||1} bulto{(e.bultos||1)>1?"s":""}{e.trans?" — "+e.trans:""}</div>
         {puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirEtiquetas(e,lc)} style={{...S.btnSm(false),color:"#6366f1",border:"1px solid #6366f1",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Imprimir etiquetas</button>}
+        {e.envioTransporte&&puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirRotulosTransporte(e)} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8",padding:"3px 12px",fontSize:"0.72rem"}}>🏷 Rótulos transporte</button>}
       </div>}
 
       {/* Nota interna */}
@@ -10506,6 +10507,39 @@ function imprimirEtiquetas(envio,lc){
   w.document.write(html);w.document.close();
 }
 
+// Rótulo 102x152 mm para envíos por transporte: un rótulo por bulto. Destinatario = dirección del PEDIDO (cliente).
+// A sucursal: no se muestra calle y número, solo localidad/ciudad/provincia/CP. A domicilio: se muestra la calle.
+function imprimirRotulosTransporte(envio){
+  const t=envio.envioTransporte;
+  if(!t){alert("Este envío no es de tipo transporte.");return;}
+  const bultos=Math.max(1,envio.bultos||1);
+  const esc=x=>String(x??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const U=x=>esc(String(x||"").toUpperCase());
+  const d=t.destino||{};
+  const aSucursal=t.entrega!=="domicilio";
+  const grande=d.localidad||d.ciudad||"";
+  const sub=[(d.ciudad&&d.ciudad!==grande)?d.ciudad:"",d.provincia].filter(Boolean).join(", ");
+  const nro=envio.nroOrdenTN||envio.id;
+  const css='@page{size:102mm 152mm;margin:0;}*{box-sizing:border-box;}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;}.r{width:102mm;height:152mm;border:2.5mm solid #000;display:flex;flex-direction:column;page-break-after:always;overflow:hidden;}.r:last-child{page-break-after:auto;}.top{background:#000;color:#fff;display:flex;justify-content:space-between;padding:2.2mm 4mm;font-size:9pt;letter-spacing:.3mm;font-weight:700;}.dest{padding:3mm 4mm 2mm;text-align:center;border-bottom:.8mm solid #000;}.lbl{font-size:8pt;letter-spacing:.6mm;font-weight:700;}.nom{font-size:21pt;font-weight:800;line-height:1.1;margin-top:1mm;word-break:break-word;}.tel{font-size:9pt;margin-top:1mm;}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:2mm 4mm;border-bottom:.8mm solid #000;}.chip{border:.8mm solid #000;padding:.6mm 4mm;font-size:12pt;font-weight:800;letter-spacing:.5mm;}.calle{font-size:17pt;font-weight:800;margin-top:2.5mm;line-height:1.1;word-break:break-word;}.loc{font-size:24pt;font-weight:800;line-height:1.1;margin-top:2.5mm;word-break:break-word;}.prov{font-size:15pt;font-weight:700;margin-top:1.5mm;}.tr{padding:2mm 4mm;text-align:center;border-bottom:.8mm solid #000;}.trn{font-size:20pt;font-weight:800;line-height:1.1;}.bul{background:#000;color:#fff;text-align:center;padding:2mm 0 3mm;}.bn{font-size:30pt;font-weight:800;line-height:1;}';
+  const etqs=Array.from({length:bultos},(_,i)=>`
+    <div class="r">
+      <div class="top"><span>UMPAPEL DISTRIBUIDORA</span><span>PEDIDO ${U(nro)}</span></div>
+      <div class="dest"><div class="lbl">DESTINATARIO</div><div class="nom">${U(envio.clienteNombre)}</div>${envio.telefono?'<div class="tel">Tel: '+esc(envio.telefono)+'</div>':""}</div>
+      <div class="mid">
+        <div class="chip">${aSucursal?"A SUCURSAL":"A DOMICILIO"}</div>
+        ${!aSucursal&&d.direccion?'<div class="calle">'+U(d.direccion)+'</div>':""}
+        <div class="loc">${U(grande)}</div>
+        <div class="prov">${U(sub)}${d.cp?" · ("+esc(d.cp)+")":""}</div>
+      </div>
+      <div class="tr"><div class="lbl">TRANSPORTE</div><div class="trn">${U(t.nombre)}</div></div>
+      <div class="bul"><div class="lbl">BULTO</div><div class="bn">${i+1} DE ${bultos}</div></div>
+    </div>`).join("");
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Rótulos transporte</title><style>${css}</style></head><body>${etqs}<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>`;
+  const w=window.open("","_blank");
+  if(!w){alert("Permite ventanas emergentes.");return;}
+  w.document.write(html);w.document.close();
+}
+
 // Imprime sólo las etiquetas de los bultos adicionales (2..N) — se llama automáticamente en expedición
 function imprimirEtiquetasExtra(envio,lc){
   const bultos=envio.bultos||1;
@@ -10878,6 +10912,21 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
   const [convDireccion,setConvDireccion]=useState("");
   const [convPartido,setConvPartido]=useState("");
   const [convCp,setConvCp]=useState("");
+  // Envío por transporte: la dirección del envío es la de despacho del transporte; la del cliente va al rótulo
+  const [convTipo,setConvTipo]=useState("estandar"); // "estandar" | "transporte"
+  const [convTrNombre,setConvTrNombre]=useState("");
+  const [convTrEntrega,setConvTrEntrega]=useState("sucursal");
+  const [convTrDir,setConvTrDir]=useState("");
+  const [convTrPartido,setConvTrPartido]=useState("");
+  const [convTrCp,setConvTrCp]=useState("");
+  const [baseTransportes,setBaseTransportes]=useState({lista:{},clientes:{}});
+  useEffect(()=>onSnapshot(doc(db,"config","transportes"),snap=>{if(snap.exists())setBaseTransportes({lista:snap.data().lista||{},clientes:snap.data().clientes||{}});},()=>{}),[]);
+  const trKey=n=>String(n||"").trim().toUpperCase().replace(/[^A-Z0-9ÑÁÉÍÓÚ]+/g,"_");
+  const elegirTransporte=(nombre)=>{
+    setConvTrNombre(nombre);
+    const t=baseTransportes.lista[trKey(nombre)];
+    if(t){setConvTrDir(t.dirDespacho||"");setConvTrPartido(t.partido||"");setConvTrCp(t.cp||"");}
+  };
   const armadoresConfig=configExpedicion.armadores||[];
 
   const TIPO_LABEL={retiro_deposito:"Retiro depósito",courier:"Courier",a_convenir:"A convenir"};
@@ -10954,6 +11003,7 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
     setConvDireccion(p.direccion||"");
     setConvPartido(p.partido||"");
     setConvCp(p.cp||"");
+    setConvTipo("estandar");setConvTrNombre("");setConvTrEntrega("sucursal");setConvTrDir("");setConvTrPartido("");setConvTrCp("");
     setConverting(p.id);
   };
 
@@ -10977,12 +11027,20 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
       const dirFinal=convDireccion.trim()||p.direccion;
       const partidoFinal=convPartido.trim()||p.partido;
       const cpFinal=convCp.trim()||p.cp;
+      const esTransporte=convTipo==="transporte";
+      if(esTransporte&&(!convTrNombre.trim()||!convTrDir.trim()||!convTrCp.trim())){alert("Completá transporte, dirección de despacho y CP del transporte.");setWorking(null);return;}
+      const envioTransporte=esTransporte?{
+        nombre:convTrNombre.trim().toUpperCase(),entrega:convTrEntrega,
+        dirDespacho:convTrDir.trim(),partido:convTrPartido.trim(),cp:convTrCp.trim(),
+        destino:{direccion:dirFinal,localidad:p.localidad||"",ciudad:p.ciudad||"",partido:partidoFinal||"",cp:cpFinal||"",provincia:p.provincia||""}
+      }:null;
       const envioData={
         id:p.id,origen:"Tienda Nube",idTN:p.idTN,nroOrdenTN:p.nroOrdenTN,
         nroSeguimiento:"",linkTN:p.linkTN,linkML:"",
         clienteNombre:p.clienteNombre,telefono:p.telefono,
-        direccion:dirFinal,ciudad:p.ciudad,localidad:p.localidad,
-        cp:cpFinal,partido:partidoFinal,provincia:p.provincia,alertaDireccion:!dirFinal||!cpFinal,
+        direccion:esTransporte?convTrDir.trim():dirFinal,ciudad:esTransporte?"":p.ciudad,localidad:esTransporte?convTrPartido.trim():p.localidad,
+        cp:esTransporte?convTrCp.trim():cpFinal,partido:esTransporte?convTrPartido.trim():partidoFinal,provincia:esTransporte?"":p.provincia,alertaDireccion:esTransporte?false:(!dirFinal||!cpFinal),
+        ...(esTransporte?{envioTransporte}:{}),
         formaPago:p.formaPago,importeOrden:p.importeOrden,cobranza:null,
         notasOrden:p.notasOrden,notasCliente:p.notasCliente,datepickerRaw:"",
         fechaVenta:p.fechaVenta,fecha:convFecha,turno:convTurno,
@@ -10992,7 +11050,7 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
         estado:armadorFinal?"preparado":"sin_asignar",
         preparado:!!armadorFinal, // boolean que usa TabSalida para marcar preparado
         tarifaLog:0,bultos:convBultos||1,cambio:null,retiro:null,
-        observaciones:`Convertido de ${TIPO_LABEL[p.tipoOtro]||p.tipoOtro} #${p.nroOrdenTN}`,
+        observaciones:`Convertido de ${TIPO_LABEL[p.tipoOtro]||p.tipoOtro} #${p.nroOrdenTN}`+(esTransporte?` · Transporte ${convTrNombre.trim().toUpperCase()} (${convTrEntrega==="domicilio"?"a domicilio":"a sucursal"})`:""),
         metodEnvio:p.metodEnvio,fulfillmentId:p.fulfillmentId||null,
         convertidoDesde:p.tipoOtro,
         armadorId:armadorFinal?.id||null,
@@ -11006,6 +11064,16 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
       batch.set(doc(db,"envios",p.id),envioData);
       batch.update(doc(db,"otrosPedidos",p.id),{estado:"convertido_a_ump"});
       await batch.commit();
+      // La base de transportes se alimenta sola: transporte (con su última dirección de despacho) y el último transporte usado por cliente
+      if(esTransporte){
+        try{
+          const k=trKey(convTrNombre),ck=mkClienteKey(p.clienteNombre);
+          await setDoc(doc(db,"config","transportes"),{
+            lista:{[k]:{nombre:convTrNombre.trim().toUpperCase(),dirDespacho:convTrDir.trim(),partido:convTrPartido.trim(),cp:convTrCp.trim(),ultimoUso:new Date().toISOString()}},
+            ...(ck?{clientes:{[ck]:{transporte:k,entrega:convTrEntrega,ts:new Date().toISOString()}}}:{})
+          },{merge:true});
+        }catch(err){console.error("No se pudo guardar la base de transportes",err);}
+      }
       setConverting(null);
     }catch(e){console.error(e);alert("Error: "+e.message);}
     setWorking(null);
@@ -11168,9 +11236,47 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
                     style={{width:"52px",padding:"4px 8px",borderRadius:"6px",background:"#1a1f2e",border:"1px solid #4c1d95",color:"#e5e7eb",fontSize:"0.78rem"}}/>
                 </div>
 
+                {/* Tipo de envío: estándar o por transporte */}
+                <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
+                  <button onClick={()=>setConvTipo("estandar")} style={S.btnSm(convTipo==="estandar","#7c3aed")}>Envío estándar</button>
+                  <button onClick={()=>setConvTipo("transporte")} style={S.btnSm(convTipo==="transporte","#38bdf8")}>Por transporte</button>
+                </div>
+                {convTipo==="transporte"&&(()=>{
+                  const ck=mkClienteKey(p.clienteNombre);
+                  const ult=ck?baseTransportes.clientes[ck]:null;
+                  const tUlt=ult?baseTransportes.lista[ult.transporte]:null;
+                  const inpS={padding:"4px 8px",borderRadius:"6px",background:"#1a1f2e",border:"1px solid #0c4a6e",color:"#e5e7eb",fontSize:"0.78rem"};
+                  return(
+                    <div style={{display:"flex",flexDirection:"column",gap:"8px",background:"#0a1a2a",border:"1px solid #0c4a6e",borderRadius:"8px",padding:"8px 10px"}}>
+                      {tUlt&&convTrNombre!==tUlt.nombre&&(
+                        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",background:"#0c1a40",color:"#93c5fd",borderRadius:"6px",padding:"5px 10px",fontSize:"0.74rem"}}>
+                          <span>La última vez a {p.clienteNombre} se le envió por {tUlt.nombre}, {ult.entrega==="domicilio"?"a domicilio":"a sucursal"}</span>
+                          <button onClick={()=>{elegirTransporte(tUlt.nombre);setConvTrEntrega(ult.entrega||"sucursal");}} style={{...S.btnSm(false,"#38bdf8"),padding:"2px 10px"}}>Usar</button>
+                        </div>
+                      )}
+                      <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
+                        <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>Transporte</label>
+                        <input list="lista-transportes" value={convTrNombre} onChange={e=>elegirTransporte(e.target.value)} placeholder="Ej: VIA CARGO" style={{...inpS,minWidth:"150px"}}/>
+                        <datalist id="lista-transportes">{Object.values(baseTransportes.lista).map(t=><option key={t.nombre} value={t.nombre}/>)}</datalist>
+                        <button onClick={()=>setConvTrEntrega("sucursal")} style={S.btnSm(convTrEntrega==="sucursal","#38bdf8")}>A sucursal</button>
+                        <button onClick={()=>setConvTrEntrega("domicilio")} style={S.btnSm(convTrEntrega==="domicilio","#38bdf8")}>A domicilio</button>
+                      </div>
+                      <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
+                        <label style={{fontSize:"0.72rem",color:"#9ca3af",whiteSpace:"nowrap"}}>Dirección de despacho</label>
+                        <input value={convTrDir} onChange={e=>setConvTrDir(e.target.value)} placeholder="Donde la logística deja el pedido" style={{...inpS,flex:2,minWidth:"180px"}}/>
+                        <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>Partido</label>
+                        <input value={convTrPartido} onChange={e=>setConvTrPartido(e.target.value)} placeholder="Partido/Zona" style={{...inpS,flex:1,minWidth:"100px"}}/>
+                        <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>CP</label>
+                        <input value={convTrCp} onChange={e=>setConvTrCp(e.target.value)} placeholder="CP" style={{...inpS,width:"64px"}}/>
+                      </div>
+                      <div style={{fontSize:"0.68rem",color:"#6b7280"}}>Se completa con la última dirección usada para este transporte; si la cambiás, queda guardada. La dirección de abajo es la del cliente (va al rótulo).</div>
+                    </div>
+                  );
+                })()}
+
                 {/* Fila 2: Dirección editable */}
                 <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
-                  <label style={{fontSize:"0.72rem",color:"#9ca3af",whiteSpace:"nowrap"}}>Dirección</label>
+                  <label style={{fontSize:"0.72rem",color:"#9ca3af",whiteSpace:"nowrap"}}>{convTipo==="transporte"?"Dirección del cliente":"Dirección"}</label>
                   <input value={convDireccion} onChange={e=>setConvDireccion(e.target.value)}
                     placeholder="Calle y número"
                     style={{flex:2,minWidth:"160px",padding:"4px 8px",borderRadius:"6px",background:"#1a1f2e",border:"1px solid #4c1d95",color:"#e5e7eb",fontSize:"0.78rem"}}/>
