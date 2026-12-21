@@ -5,6 +5,7 @@ import { jsPDF } from "jspdf";
 import { db, auth } from "./firebase.js";
 import { signInWithCustomToken, signOut, onAuthStateChanged } from "firebase/auth";
 import qrcode from "qrcode-generator";
+import { FORMATOS_LOG_EXT, matrizParaExcel } from "./etiqLogExt.js";
 import { collection, onSnapshot, doc, getDoc, setDoc, deleteDoc, updateDoc, query, where, getDocs, addDoc, serverTimestamp, limit, orderBy, writeBatch, runTransaction } from "firebase/firestore";
 
 const VERSION = "2.1";
@@ -1108,6 +1109,59 @@ function ModalDuplicadosFlex({duplicados, onConfirm, onCancel}){
   );
 }
 
+function ModalEtiqLogExt({envios,formato,onClose}){
+  const fmt=FORMATOS_LOG_EXT[formato];
+  const inicial=useMemo(()=>fmt.armar(envios),[]);
+  const [filas,setFilas]=useState(inicial.filas);
+  const excluidos=inicial.excluidos;
+  const setCelda=(r,c,v)=>setFilas(p=>p.map((f,i)=>i===r?{...f,fila:f.fila.map((x,j)=>j===c?v:x)}:f));
+  const quitar=r=>setFilas(p=>p.filter((_,i)=>i!==r));
+  const descargar=()=>{
+    const aoa=matrizParaExcel(formato,filas.map(f=>f.fila));
+    const ws=XLSXLib.utils.aoa_to_sheet(aoa);
+    ws["!cols"]=fmt.cols.map((_,i)=>({wch:[16,12,14,12,26,16,34,22,12,48,16,14,16][i]||14}));
+    const wb=XLSXLib.utils.book_new();
+    XLSXLib.utils.book_append_sheet(wb,ws,fmt.hoja);
+    XLSXLib.writeFile(wb,fmt.prefijo+"_"+fechaHoy()+".xls",{bookType:"biff8"});
+  };
+  const anchos=[90,86,96,70,170,100,210,150,64,330,70,90,70];
+  const inp={background:"transparent",border:"none",color:"#e5e7eb",fontSize:"0.72rem",padding:"4px 5px",width:"100%",boxSizing:"border-box",outline:"none",fontFamily:"inherit"};
+  const dudosas=filas.filter(f=>f.dudosa.length).length;
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:2000,display:"flex",alignItems:"center",justifyContent:"center",padding:"16px"}}>
+      <div style={{background:"#12172a",border:"1px solid #38bdf8",borderRadius:"16px",padding:"20px 22px",width:"100%",maxWidth:"1400px",maxHeight:"90vh",display:"flex",flexDirection:"column",boxShadow:"0 8px 40px #0009"}}>
+        <div style={{display:"flex",alignItems:"baseline",gap:"10px",marginBottom:"4px"}}>
+          <div style={{color:"#38bdf8",fontWeight:800,fontSize:"1rem"}}>Etiquetas logística externa: {formato}</div>
+          <div style={{color:"#9ca3af",fontSize:"0.75rem"}}>{filas.length} pedido{filas.length===1?"":"s"} · así sale el Excel; podés corregir cualquier celda antes de descargar</div>
+        </div>
+        {excluidos.length>0&&<div style={{background:"#2d1a00",border:"1px solid #7c3400",color:"#fbbf24",borderRadius:"8px",padding:"6px 10px",fontSize:"0.72rem",margin:"6px 0"}}>Quedaron afuera {excluidos.length} pedido{excluidos.length===1?"":"s"} que no {excluidos.length===1?"es":"son"} de {formato}: {excluidos.map(e=>"#"+(e.nroOrdenTN||e.id)+" ("+(e.trans||"sin asignar")+")").join(", ")}</div>}
+        {dudosas>0&&<div style={{color:"#fbbf24",fontSize:"0.7rem",margin:"2px 0 6px"}}>Las filas en amarillo conviene revisarlas (pasá el mouse por el número para ver el motivo).</div>}
+        <div style={{overflow:"auto",flex:1,border:"1px solid #252d40",borderRadius:"8px",marginBottom:"12px"}}>
+          <table style={{borderCollapse:"collapse",tableLayout:"fixed",width:anchos.reduce((a,b)=>a+b,0)+30}}>
+            <thead><tr style={{background:"#0f1420",position:"sticky",top:0,zIndex:1}}>
+              {fmt.cols.map((c,i)=><th key={i} style={{width:anchos[i],textAlign:"left",color:"#9ca3af",fontSize:"0.66rem",fontWeight:700,padding:"6px 5px",borderBottom:"1px solid #252d40",borderRight:"1px solid #1a2236"}}>{c}</th>)}
+              <th style={{width:30,borderBottom:"1px solid #252d40"}}></th>
+            </tr></thead>
+            <tbody>
+              {filas.map((f,r)=>(
+                <tr key={f.id} style={{background:f.dudosa.length?"#2a2208":"transparent",borderBottom:"1px solid #1a2236"}}>
+                  {f.fila.map((v,c)=><td key={c} title={c===0&&f.dudosa.length?f.dudosa.join(" · "):""} style={{borderRight:"1px solid #1a2236",padding:0}}><input value={v} onChange={ev=>setCelda(r,c,ev.target.value)} style={{...inp,textAlign:[2,11].includes(c)?"right":"left"}}/></td>)}
+                  <td style={{textAlign:"center"}}><button onClick={()=>quitar(r)} title="Quitar de la planilla" style={{background:"none",border:"none",color:"#f87171",cursor:"pointer",fontSize:"0.8rem"}}>✕</button></td>
+                </tr>
+              ))}
+              {filas.length===0&&<tr><td colSpan={14} style={{padding:"16px",color:"#6b7280",fontSize:"0.78rem",textAlign:"center"}}>No hay pedidos de {formato} entre los seleccionados.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div style={{display:"flex",gap:"8px",justifyContent:"flex-end"}}>
+          <button onClick={onClose} style={{background:"#1a2640",border:"1px solid #374151",color:"#d1d5db",padding:"6px 16px",borderRadius:"6px",cursor:"pointer",fontSize:"0.78rem"}}>Cancelar</button>
+          <button onClick={descargar} disabled={filas.length===0} style={{background:"#0c2a3a",border:"1px solid #38bdf8",color:"#38bdf8",padding:"6px 16px",borderRadius:"6px",cursor:filas.length?"pointer":"default",fontSize:"0.78rem",fontWeight:700}}>Descargar Excel (.xls)</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ModalEtiquetasSinMatch({sinMatch, onConfirm, onCancel}){
   const [seleccionados,setSeleccionados]=useState(new Set());
   const toggleTodos=(val)=>setSeleccionados(val?new Set(sinMatch.map((_,i)=>i)):new Set());
@@ -1617,6 +1671,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
   const [editId,setEditId]=useState(null);
   const [seleccionados,setSeleccionados]=useState(new Set());
   const [modoSel,setModoSel]=useState(false);
+  const [etiqLogExt,setEtiqLogExt]=useState(false);
   // Histórico: para buscar envíos anteriores a 60 días
   const [enviosHistTab,setEnviosHistTab]=useState(null);
   const [loadingHistTab,setLoadingHistTab]=useState(false);
@@ -1760,6 +1815,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
 
   return(
     <div style={{width:"100%",overflow:"hidden",boxSizing:"border-box"}}>
+      {etiqLogExt&&<ModalEtiqLogExt envios={enviosTodos.filter(e=>seleccionados.has(e.id))} formato="Express" onClose={()=>setEtiqLogExt(false)}/>}
 
       {/* ── Filtros + Panel FLEX hoy lado a lado ── */}
       <div style={{display:"flex",gap:"0.7rem",marginBottom:"0.7rem",alignItems:"flex-start"}}>
@@ -1851,6 +1907,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
           <button onClick={()=>{setModoSel(!modoSel);if(modoSel)setSeleccionados(new Set());}} style={S.btnSm(modoSel,"#6366f1")}>{modoSel?"Cancelar seleccion":"Seleccionar"}</button>
           {modoSel&&<button onClick={()=>setSeleccionados(new Set(filtradosOrdenados.map(e=>e.id)))} style={S.btnSm(false)}>Todos ({filtrados.length})</button>}
           {modoSel&&seleccionados.size>0&&<button onClick={()=>setSeleccionados(new Set())} style={S.btnSm(false)}>Ninguno</button>}
+          {modoSel&&seleccionados.size>0&&puedeVer(sesion,"accion_exportar")&&<button onClick={()=>setEtiqLogExt(true)} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8"}}>Etiq. Log. Ext ({seleccionados.size})</button>}
         </div>
       </div>
 
