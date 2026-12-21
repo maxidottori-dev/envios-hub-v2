@@ -1463,22 +1463,6 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
         )}
         {costoBase>0&&costoOverride!==null&&<span style={{fontSize:"0.68rem",color:"#4b5563"}}>base: ${Math.round(costoBase).toLocaleString("es-AR")}</span>}
       </div>
-      {/* Alerta dirección duplicada */}
-      {duplicados.length>0&&!dividido&&(
-        <div style={{background:"#1c1400",border:"1px solid #78350f",borderRadius:"8px",padding:"8px 12px",marginBottom:"0.65rem"}}>
-          <div style={{display:"flex",alignItems:"flex-start",gap:"8px"}}>
-            <span style={{color:"#fbbf24",fontSize:"0.85rem",flexShrink:0}}>⚠</span>
-            <div style={{flex:1}}>
-              <div style={{color:"#fbbf24",fontWeight:700,fontSize:"0.78rem",marginBottom:"3px"}}>{duplicados.length} pedido{duplicados.length>1?"s":"+"} más a esta dirección el {envio.fecha?fmtCorta(envio.fecha):"mismo día"}</div>
-              <div style={{color:"#92400e",fontSize:"0.72rem",marginBottom:"6px"}}>{duplicados.map(d=>d.nroOrdenTN?"#"+d.nroOrdenTN:d.id.slice(-6)).join(" · ")}</div>
-              <button onClick={handleDividir} style={{fontSize:"0.72rem",padding:"3px 10px",borderRadius:"5px",border:"1px solid #78350f",background:"#12172a",color:"#fbbf24",cursor:"pointer",fontWeight:600}}>
-                Dividir ${costoMostrar>0?Math.round(costoMostrar).toLocaleString("es-AR"):"?"} entre {duplicados.length+1} pedidos → ${costoMostrar>0?Math.round(costoMostrar/(duplicados.length+1)).toLocaleString("es-AR"):"?"} c/u
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {dividido&&<div style={{background:"#041f14",border:"1px solid #065f46",borderRadius:"8px",padding:"6px 12px",marginBottom:"0.65rem",fontSize:"0.75rem",color:"#34d399"}}>✓ Costo dividido aplicado a {duplicados.length+1} pedidos</div>}
       {/* ===== SECCIÓN ENTREGA ===== */}
       <div style={{marginBottom:"0.75rem"}}>
         <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"8px",borderBottom:"1px solid #1e2535",paddingBottom:"4px"}}>Entrega</div>
@@ -10899,7 +10883,7 @@ function TabPendientes({envios=[],otrosPedidos=[],esAdmin=false,configExpedicion
 }
 
 // ════════════════════════════════════════════════════════════════════
-function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion={}}){
+function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion={},lc={}}){
   const [filterTipo,setFilterTipo]=useState("all");
   const [filterEstado,setFilterEstado]=useState("all");
   const [buscar,setBuscar]=useState("");
@@ -10914,6 +10898,8 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
   const [convPartido,setConvPartido]=useState("");
   const [convCp,setConvCp]=useState("");
   // Envío por transporte: la dirección del envío es la de despacho del transporte; la del cliente va al rótulo
+  const [convTrans,setConvTrans]=useState(""); // logística a asignar al convertir (opcional)
+  const logActivasConv=Object.entries(lc).filter(([,v])=>v.activa).map(([k])=>k);
   const [convTipo,setConvTipo]=useState("estandar"); // "estandar" | "transporte"
   const [convTrNombre,setConvTrNombre]=useState("");
   const [convTrEntrega,setConvTrEntrega]=useState("sucursal");
@@ -11004,7 +10990,7 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
     setConvDireccion(p.direccion||"");
     setConvPartido(p.partido||"");
     setConvCp(p.cp||"");
-    setConvTipo("estandar");setConvTrNombre("");setConvTrEntrega("sucursal");setConvTrDir("");setConvTrPartido("");setConvTrCp("");
+    setConvTrans("");setConvTipo("estandar");setConvTrNombre("");setConvTrEntrega("sucursal");setConvTrDir("");setConvTrPartido("");setConvTrCp("");
     setConverting(p.id);
   };
 
@@ -11029,6 +11015,7 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
       const partidoFinal=convPartido.trim()||p.partido;
       const cpFinal=convCp.trim()||p.cp;
       const esTransporte=convTipo==="transporte";
+      if(convTrans&&!puedeAsignar({pagoEstado:p.pagoEstado})){alert("El pedido tiene el pago pendiente: no se le puede asignar logística. Convertilo sin logística o registrá el pago antes.");setWorking(null);return;}
       if(esTransporte&&(!convTrNombre.trim()||!convTrDir.trim()||!convTrCp.trim())){alert("Completá transporte, dirección de despacho y CP del transporte.");setWorking(null);return;}
       const envioTransporte=esTransporte?{
         nombre:convTrNombre.trim().toUpperCase(),entrega:convTrEntrega,
@@ -11045,10 +11032,11 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
         formaPago:p.formaPago,importeOrden:p.importeOrden,cobranza:null,
         notasOrden:p.notasOrden,notasCliente:p.notasCliente,datepickerRaw:"",
         fechaVenta:p.fechaVenta,fecha:convFecha,turno:convTurno,
-        trans:"",pagoEstado:p.pagoEstado,
+        trans:convTrans||"",pagoEstado:p.pagoEstado,
+        ...(convTrans?{asignadoPor:mkAudit(sesion)}:{}),
         // Estado de empaquetado en TN: "por_preparar" = todavía sin empaquetar; cualquier otro estado ya lo está
         tnEmpaquetado:p.estado!=="por_preparar",
-        estado:armadorFinal?"preparado":"sin_asignar",
+        estado:convTrans?"asignado":(armadorFinal?"preparado":"sin_asignar"),
         preparado:!!armadorFinal, // boolean que usa TabSalida para marcar preparado
         tarifaLog:0,bultos:convBultos||1,cambio:null,retiro:null,
         observaciones:`Convertido de ${TIPO_LABEL[p.tipoOtro]||p.tipoOtro} #${p.nroOrdenTN}`+(esTransporte?` · Transporte ${convTrNombre.trim().toUpperCase()} (${convTrEntrega==="domicilio"?"a domicilio":"a sucursal"})`:""),
@@ -11233,6 +11221,15 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
                     <option value="PM">PM</option>
                   </select>
                 </div>
+
+                {/* Logística (opcional) */}
+                {logActivasConv.length>0&&(
+                  <div style={{display:"flex",gap:"6px",flexWrap:"wrap",alignItems:"center"}}>
+                    <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>Logística</label>
+                    {logActivasConv.map(l=><button key={l} onClick={()=>setConvTrans(convTrans===l?"":l)} style={S.chip(convTrans===l,lc[l].color,lc[l].bg)}>{l}</button>)}
+                    {!convTrans&&<span style={{fontSize:"0.68rem",color:"#6b7280"}}>Sin asignar: queda para asignar después</span>}
+                  </div>
+                )}
 
                 {/* Tipo de envío: estándar o por transporte */}
                 <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
@@ -13562,7 +13559,7 @@ export default function App(){
         {tab==="consultaarmado"&&<TabConsultaArmado esAdmin={esAdmin}/>}
         {tab==="salida"        &&<TabSalida envios={envios} setEnvios={setEnvios} lc={lc} sesion={sesion}/>}
         {tab==="pendientes"    &&<TabPendientes envios={envios} otrosPedidos={otrosPedidos} esAdmin={esAdmin} configExpedicion={configExpedicion} setConfigExpedicion={setConfigExpedicion} setEnvios={setEnvios}/>}
-        {tab==="otros"         &&<TabOtrosPedidos otrosPedidos={otrosPedidos} sesion={sesion} esAdmin={esAdmin} configExpedicion={configExpedicion}/>}
+        {tab==="otros"         &&<TabOtrosPedidos otrosPedidos={otrosPedidos} sesion={sesion} esAdmin={esAdmin} configExpedicion={configExpedicion} lc={lc}/>}
       </div>
     </div>
   );
