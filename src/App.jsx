@@ -11232,9 +11232,6 @@ function TabOtrosPedidos({otrosPedidos=[],sesion,esAdmin=false,configExpedicion=
                     <option value="AM">AM</option>
                     <option value="PM">PM</option>
                   </select>
-                  <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>Bultos</label>
-                  <input type="number" min="1" value={convBultos} onChange={e=>setConvBultos(Number(e.target.value)||1)}
-                    style={{width:"52px",padding:"4px 8px",borderRadius:"6px",background:"#1a1f2e",border:"1px solid #4c1d95",color:"#e5e7eb",fontSize:"0.78rem"}}/>
                 </div>
 
                 {/* Tipo de envío: estándar o por transporte */}
