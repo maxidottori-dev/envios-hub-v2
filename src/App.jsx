@@ -397,13 +397,29 @@ function cpAPartido(cp) {
   return "";
 }
 
-const ZONA_ML = {"CABA":"CABA","Avellaneda":"PL","Lanus":"PL","Quilmes":"PL","Lomas de Zamora":"LOMAS","Almirante Brown":"SUR","Berazategui":"SUR","Esteban Echeverria":"SUR","Florencio Varela":"SUR","Hurlingham":"NOE","Ituzaingo":"NOE","Jose C Paz":"NOE","La Matanza Norte":"NOE","La Matanza Sur":"NOE","Malvinas Argentinas":"NOE","Merlo":"NOE","Moreno":"NOE","Moron":"NOE","San Fernando":"NOE","San Isidro":"NOE","San Martin":"NOE","San Miguel":"NOE","Tigre":"NOE","Tres de Febrero":"NOE","Vicente Lopez":"NOE","La Plata":"GBA2","Zarate":"GBA2","Ensenada":"GBA2","Berisso":"GBA2","Escobar":"GBA2","Marcos Paz":"GBA2","Pilar":"GBA2","Presidente Peron":"GBA2","Canuelas":"GBA2","Lujan":"GBA2","Gral. Rodriguez":"GBA2","Ex.de la Cruz":"GBA2","San Vicente":"GBA2","Campana":"GBA2","Ezeiza":"GBA2"};
-const ZONAS_ML_LIST = ["CABA","NOE","SUR","PL","LOMAS","GBA2"];
-const ZONA_ML_COLOR = {CABA:"#84cc16",NOE:"#f59e0b",SUR:"#ef4444",PL:"#10b981",LOMAS:"#ec4899",GBA2:"#8b5cf6"};
-const ZONA_ML_BG    = {CABA:"#0d1c04",NOE:"#1c1400",SUR:"#1c0404",PL:"#021a0e",LOMAS:"#1c0514",GBA2:"#130d2a"};
+// ZONA: agrupación única para toda la app (igual a Tienda Nube). Se usa en filtros, agrupados, lotes y Excel. NO define costos:
+// el costo lo calcula cada logística con sus GRUPOS DE TARIFA (config/zonas), que son independientes de esta tabla.
+// La tabla es editable desde Tarifas / Log. > Zonas (TN) y se guarda en config/zonasApp; si no existe se usa esta.
+const ZONAS_ML_LIST = ["CABA","PL","LOMAS","QUILMES","SUR","NORTE","OESTE","GBA2"];
+const ZONAS_APP_INIT = {
+  "CABA":["CABA"],
+  "PL":["Avellaneda","Lanus"],
+  "LOMAS":["Lomas de Zamora"],
+  "QUILMES":["Quilmes"],
+  "SUR":["Almirante Brown","Berazategui","Esteban Echeverria","Florencio Varela"],
+  "NORTE":["San Isidro","Vicente Lopez","San Fernando","Tigre","San Martin","San Miguel","Malvinas Argentinas","Jose C Paz"],
+  "OESTE":["Tres de Febrero","Hurlingham","Ituzaingo","Moron","Merlo","Moreno","La Matanza Norte","La Matanza Sur"],
+  "GBA2":["La Plata","Zarate","Ensenada","Berisso","Escobar","Marcos Paz","Pilar","Presidente Peron","Canuelas","Lujan","Gral. Rodriguez","Ex.de la Cruz","San Vicente","Campana","Ezeiza"],
+};
+const ZONA_ML_COLOR = {CABA:"#84cc16",PL:"#10b981",LOMAS:"#ec4899",QUILMES:"#06b6d4",SUR:"#ef4444",NORTE:"#f59e0b",OESTE:"#38bdf8",GBA2:"#8b5cf6"};
+const ZONA_ML_BG    = {CABA:"#0d1c04",PL:"#021a0e",LOMAS:"#1c0514",QUILMES:"#021a1c",SUR:"#1c0404",NORTE:"#1c1400",OESTE:"#04141c",GBA2:"#130d2a"};
+function mapaDeZonas(zonas){const m={};Object.entries(zonas||{}).forEach(([z,ps])=>{if(!ZONAS_ML_LIST.includes(z))return;(ps||[]).forEach(p=>{if(p&&!m[p])m[p]=z;});});return m;}
+let ZONA_ML = mapaDeZonas(ZONAS_APP_INIT);
+// Aplica la configuración guardada (config/zonasApp) sobre la tabla original: nunca queda un partido conocido sin zona
+function aplicarZonasApp(zonas){const base=mapaDeZonas(ZONAS_APP_INIT);ZONA_ML={...base,...mapaDeZonas(zonas)};}
 function getZonaML(p) { return ZONA_ML[p] || ""; }
-// Devuelve la zona ML usando partido primero, y si no encuentra, intenta con el partido derivado del CP
-function getZonaMLExt(partido, cp) { return getZonaML(partido) || getZonaML(cpAPartido(cp)) || ""; }
+// Zona de un envío: partido primero y, si no se reconoce, el partido derivado del CP. Cualquier otro partido va a GBA2 ("el resto").
+function getZonaMLExt(partido, cp) { const cpP=cp?cpAPartido(cp):""; return getZonaML(partido) || getZonaML(cpP) || ((partido||cpP)?"GBA2":""); }
 // Fondo de "avance": la parte hecha se pinta con el color; al llegar al 100% se pone verde.
 const progBg=(pct,color,base)=>{
   const c=pct>=100?"#22c55e":color;
@@ -457,7 +473,7 @@ function generarHTMLDespacho({logistica,fecha,envios:lista,pdfOrient="landscape"
     const dir=[e.direccion,e.localidad,e.partido,e.cp].filter(Boolean).join(" · ");
     const dirCorta=(e.direccion||"").split("/")[0].split("-")[0].split(",")[0].trim();
     const nroRef=esFlex?(e.nroSeguimiento||e.id||""):("#"+(e.nroOrdenTN||""));
-    const zml=esFlex?(getZonaMLExt(e.partido,e.cp)||""):(e.partido||"");
+    const zml=getZonaMLExt(e.partido,e.cp)||"";
     const refExtra=(e.referencia&&!e.direccion.toLowerCase().includes((e.referencia||"").toLowerCase().slice(0,20)))?" — "+e.referencia:"";
     const cobrar=e.cobranza?"$"+Number(e.cobranza).toLocaleString("es-AR"):"—";
     const loteCell=e.loteImportacion?new Date(e.loteImportacion).toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit",hour12:false}):"—";
@@ -2030,7 +2046,6 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
       <div style={{display:"grid",gap:"4px",paddingBottom:"80px",width:"100%",overflow:"hidden",boxSizing:"border-box"}}>
         {filtradosOrdenados.length===0&&<div style={{textAlign:"center",padding:"3rem",color:"#4b5563"}}><div style={{fontSize:"2rem"}}>📭</div><p>Sin envios</p></div>}
         {filtradosOrdenados.map((e,i)=>{
-          const zi=getZonaLogistica(zc,e.trans,e.partido);
           const zml=getZonaMLExt(e.partido,e.cp);
           const isEdit=editId===e.id;
           const isSel=seleccionados.has(e.id);
@@ -2055,8 +2070,7 @@ function TabEnvios({envios,setEnvios,zc,lc,onReasignar,esAdmin=false,sesion=null
                     {origenBadge(e)}
                     <Bdg label={estC.label} bg={estC.bg} t={estC.t}/>
                     {e.trans&&<Bdg label={e.trans} bg={lc[e.trans]?.bg||"#1a1f2e"} t={lc[e.trans]?.color||"#6b7280"}/>}
-                    {zml&&zml!==(zi?.nombre||"")&&<Bdg label={zml} bg={ZONA_ML_BG[zml]||"#1a1f2e"} t={ZONA_ML_COLOR[zml]||"#6b7280"}/>}
-                    {zi&&<Bdg label={zi.nombre} bg={zi.color+"22"} t={zi.color}/>}
+                    {zml&&<Bdg label={zml} bg={ZONA_ML_BG[zml]||"#1a1f2e"} t={ZONA_ML_COLOR[zml]||"#6b7280"}/>}
                     {e.turno&&<Bdg label={e.turno} bg={TURNO_C[e.turno]?.bg||"#130d2a"} t={TURNO_C[e.turno]?.c||"#a78bfa"}/>}
                     {e.fecha&&<Bdg label={fmtCorta(e.fecha)} bg="#12172a" t="#6b7280"/>}
                     {e.cobranza!==null&&<Bdg label={"$"+Number(e.cobranza).toLocaleString("es-AR")} bg="#1c1500" t="#fbbf24"/>}
@@ -2298,7 +2312,7 @@ function VistaLogisticaLote({sesion}){
     const esFlex=e.origen==="ML";
     const nro=esFlex?(e.nroSeguimiento||e.id.slice(-10)):("#"+(e.nroOrdenTN||e.id.slice(-8)));
     const og=ORIG_TAG(e);
-    const zona=esFlex?(getZonaMLExt(e.partido,e.cp)||""):(e.partido||"");
+    const zona=getZonaMLExt(e.partido,e.cp)||"";
     const lote=horaLote(e);
     const refExtra=(e.referencia&&!(e.direccion||"").toLowerCase().includes(e.referencia.toLowerCase().slice(0,20)))?e.referencia:"";
     const B=(l,bg,c,x)=><span style={{background:bg,color:c,borderRadius:"5px",padding:"2px 8px",fontSize:"0.78rem",fontWeight:800,whiteSpace:"nowrap",...x}}>{l}</span>;
@@ -2523,7 +2537,7 @@ function TabImprimir({envios,setEnvios,zc,lc}){
       const dir=[e.direccion,e.localidad,e.partido,e.cp].filter(Boolean).join(" · ");
       const dirCorta=(e.direccion||"").split("/")[0].split("-")[0].split(",")[0].trim();
       const nroRef=esFlex?(e.nroSeguimiento||e.id.slice(-10)):("#"+(e.nroOrdenTN||e.id.slice(-8)));
-      const zml=esFlex?(getZonaMLExt(e.partido,e.cp)||""):(e.partido||"");
+      const zml=getZonaMLExt(e.partido,e.cp)||"";
       const refExtra=(e.referencia&&!e.direccion.toLowerCase().includes(e.referencia.toLowerCase().slice(0,20)))?" — "+e.referencia:"";
       const cobrar=e.cobranza?"$"+Number(e.cobranza).toLocaleString("es-AR"):"—";
       const loteCell=horaLote(e)||"—";
@@ -4368,7 +4382,68 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
   );
 }
 
-function TabTarifas({zc,setZc,lc,setLc,mlTarifas=ML_TARIFAS_INIT,setMlTarifas}){
+// Pantalla para mover partidos entre zonas (la ZONA única de la app). Se guarda en config/zonasApp.
+function ZonasAppEditor({zc={},sesion=null}){
+  const partidosConocidos=useMemo(()=>{
+    const set=new Set(Object.keys(ZONA_ML));
+    Object.values(CP_P_INIT).forEach(p=>p&&set.add(p));
+    Object.keys(ML_FINAL).forEach(p=>set.add(p));
+    Object.values(zc||{}).forEach(c=>(c?.zonas||[]).forEach(z=>(z.partidos||[]).forEach(p=>set.add(p))));
+    Object.values(ZONAS_APP_INIT).forEach(ps=>ps.forEach(p=>set.add(p)));
+    return [...set].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+  },[zc]);
+  const [draft,setDraft]=useState(()=>Object.fromEntries(partidosConocidos.map(p=>[p,getZonaML(p)||"GBA2"])));
+  const [nuevo,setNuevo]=useState("");
+  const [msg,setMsg]=useState("");
+  const [filtro,setFiltro]=useState("");
+  const lista=[...new Set([...partidosConocidos,...Object.keys(draft)])].sort((a,b)=>a.localeCompare(b));
+  const porZona=z=>lista.filter(p=>(draft[p]||"GBA2")===z).length;
+  const guardar=async()=>{
+    const zonas={};ZONAS_ML_LIST.forEach(z=>{zonas[z]=[];});
+    lista.forEach(p=>{zonas[draft[p]||"GBA2"].push(p);});
+    try{
+      await setDoc(doc(db,"config","zonasApp"),{zonas,actualizado:new Date().toISOString(),actualizadoPor:sesion?.usuario||sesion?.nombre||""});
+      setMsg("✓ Guardado: las zonas ya se ven actualizadas en toda la app");
+    }catch(e){setMsg("⚠ No se pudo guardar: "+e.message);}
+    setTimeout(()=>setMsg(""),5000);
+  };
+  const restablecer=()=>{
+    if(!window.confirm("¿Volver a la tabla original de zonas? Se descartan los cambios hechos (se aplica al guardar)."))return;
+    const base=mapaDeZonas(ZONAS_APP_INIT);
+    setDraft(Object.fromEntries(lista.map(p=>[p,base[p]||"GBA2"])));
+  };
+  const agregar=()=>{const p=nuevo.trim();if(!p)return;setDraft(d=>({...d,[p]:d[p]||"GBA2"}));setNuevo("");};
+  const visibles=lista.filter(p=>!filtro||p.toLowerCase().includes(filtro.toLowerCase()));
+  return(
+    <div>
+      <div style={{background:"#0d1119",border:"1px solid #1e2535",borderRadius:"8px",padding:"0.6rem 1rem",marginBottom:"0.75rem",color:"#6b7280",fontSize:"0.75rem"}}>
+        La <strong style={{color:"#9ca3af"}}>zona</strong> es única para toda la app (igual a Tienda Nube): se usa en filtros, agrupados, lotes y Excel. <strong style={{color:"#9ca3af"}}>No define costos</strong>: el costo lo calculan los grupos de tarifa de cada logística. Los partidos que no figuran acá van a GBA2.
+      </div>
+      <div style={{display:"flex",gap:"6px",flexWrap:"wrap",marginBottom:"0.75rem"}}>
+        {ZONAS_ML_LIST.map(z=><span key={z} style={{background:ZONA_ML_BG[z],color:ZONA_ML_COLOR[z],border:"1px solid "+ZONA_ML_COLOR[z]+"55",borderRadius:"6px",padding:"3px 10px",fontSize:"0.75rem",fontWeight:700}}>{z} · {porZona(z)}</span>)}
+      </div>
+      <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center",marginBottom:"0.75rem"}}>
+        <input value={filtro} onChange={e=>setFiltro(e.target.value)} placeholder="Buscar partido..." style={{...S.input,width:"200px",padding:"4px 10px",fontSize:"0.8rem"}}/>
+        <input value={nuevo} onChange={e=>setNuevo(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")agregar();}} placeholder="Agregar partido nuevo" style={{...S.input,width:"200px",padding:"4px 10px",fontSize:"0.8rem"}}/>
+        <button onClick={agregar} style={S.btnSm(false)}>+ Agregar</button>
+        <button onClick={restablecer} style={{...S.btnSm(false),color:"#f59e0b",border:"1px solid #78350f"}}>Restablecer tabla original</button>
+        <button onClick={guardar} style={{...S.btnSm(true,"#10b981")}}>Guardar zonas</button>
+        {msg&&<span style={{fontSize:"0.75rem",color:msg.startsWith("✓")?"#10b981":"#f87171"}}>{msg}</span>}
+      </div>
+      <div style={{...S.card,padding:0,overflow:"hidden"}}>
+        {visibles.map((p,i)=>{const z=draft[p]||"GBA2";return(
+          <div key={p} style={{display:"flex",alignItems:"center",gap:"10px",padding:"0.4rem 1rem",borderBottom:i<visibles.length-1?"1px solid #1a1f2e":"none"}}>
+            <span style={{flex:1,color:"#e5e7eb",fontSize:"0.82rem"}}>{p}</span>
+            <select value={z} onChange={e=>setDraft(d=>({...d,[p]:e.target.value}))} style={{...S.input,width:"160px",padding:"3px 8px",fontSize:"0.78rem",color:ZONA_ML_COLOR[z],fontWeight:700}}>
+              {ZONAS_ML_LIST.map(x=><option key={x} value={x}>{x}</option>)}
+            </select>
+          </div>);})}
+      </div>
+    </div>
+  );
+}
+
+function TabTarifas({zc,setZc,lc,setLc,mlTarifas=ML_TARIFAS_INIT,setMlTarifas,sesion=null}){
   const [subTab,setSubTab]=useState("zonas");
   const [logSel,setLogSel]=useState("");
   const [tipoMx,setTipoMx]=useState("noflex");
@@ -4408,17 +4483,19 @@ function TabTarifas({zc,setZc,lc,setLc,mlTarifas=ML_TARIFAS_INIT,setMlTarifas}){
   return(
     <div>
       <div style={{...S.card,padding:"0.65rem 1rem",marginBottom:"1rem",display:"flex",gap:"4px",flexWrap:"wrap",alignItems:"center"}}>
-        <button onClick={()=>setSubTab("zonas")} style={S.btn(subTab==="zonas")}>Zonas y precios</button>
+        <button onClick={()=>setSubTab("zonas")} style={S.btn(subTab==="zonas")}>Grupos de tarifa</button>
+        <button onClick={()=>setSubTab("zonasTN")} style={S.btn(subTab==="zonasTN")}>Zonas (TN)</button>
         <button onClick={()=>setSubTab("bultos")} style={S.btn(subTab==="bultos")}>Matriz de precios</button>
         <button onClick={()=>setSubTab("logisticas")} style={S.btn(subTab==="logisticas")}>Logísticas</button>
         <button onClick={()=>setSubTab("mlTarifas")} style={{...S.btn(subTab==="mlTarifas","#f59e0b"),background:subTab==="mlTarifas"?"#1c1500":"transparent",color:subTab==="mlTarifas"?"#fbbf24":"#78350f",border:"1px solid "+(subTab==="mlTarifas"?"#f59e0b":"#1c1500")}}>Tarifas ML</button>
-        {subTab!=="logisticas"&&subTab!=="mlTarifas"&&<><span style={{color:"#374151",fontSize:"0.65rem",margin:"0 4px"}}>|</span>{Object.entries(lc).filter(([,v])=>v.activa).map(([k,v])=><button key={k} onClick={()=>setLogSel(k)} style={S.btn(logSel===k,v.color)}>{k}</button>)}</>}
+        {subTab!=="logisticas"&&subTab!=="mlTarifas"&&subTab!=="zonasTN"&&<><span style={{color:"#374151",fontSize:"0.65rem",margin:"0 4px"}}>|</span>{Object.entries(lc).filter(([,v])=>v.activa).map(([k,v])=><button key={k} onClick={()=>setLogSel(k)} style={S.btn(logSel===k,v.color)}>{k}</button>)}</>}
         {guardado&&<span style={{color:"#10b981",fontSize:"0.72rem",marginLeft:"8px"}}>✓ Guardado</span>}
         <button onClick={()=>{setZc(p=>{const next={...p};setDoc(doc(db,"config","zonas"),next).catch(console.error);return next;});setLc(p=>{const next={...p};setDoc(doc(db,"config","logisticas"),next).catch(console.error);return next;});setGuardado(true);setTimeout(()=>setGuardado(false),2000);}} style={{...S.btn(true),background:"linear-gradient(135deg,#6366f1,#8b5cf6)",padding:"0.35rem 1rem",marginLeft:"auto",fontSize:"0.78rem"}}>Guardar</button>
       </div>
+      {subTab==="zonasTN"&&<ZonasAppEditor zc={zc} sesion={sesion}/>}
       {subTab==="zonas"&&<>
         <div style={{background:"#0d1119",border:"1px solid #1e2535",borderRadius:"8px",padding:"0.6rem 1rem",marginBottom:"0.75rem",color:"#6b7280",fontSize:"0.75rem"}}>
-          Organizá los partidos de entrega en zonas para cada logística. El <strong style={{color:"#9ca3af"}}>precio base</strong> de cada zona se usa para envíos <strong style={{color:"#9ca3af"}}>NO FLEX de 1 bulto</strong> cuando no hay un precio específico en la Matriz de precios. Para FLEX, la Matriz de precios tiene prioridad.
+          Organizá los partidos de entrega en grupos de tarifa para cada logística (solo definen el costo; las zonas que se ven en los listados se editan en "Zonas (TN)"). El <strong style={{color:"#9ca3af"}}>precio base</strong> de cada grupo se usa para envíos <strong style={{color:"#9ca3af"}}>NO FLEX de 1 bulto</strong> cuando no hay un precio específico en la Matriz de precios. Para FLEX, la Matriz de precios tiene prioridad.
         </div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(245px,1fr))",gap:"0.85rem",marginBottom:"0.9rem"}}>
           {cfg.zonas.map(zona=>(
@@ -4486,7 +4563,7 @@ function TabTarifas({zc,setZc,lc,setLc,mlTarifas=ML_TARIFAS_INIT,setMlTarifas}){
             setLc(p=>({...p,[logSel]:{...p[logSel],tarifaMatrixFlexVigenciaDesde:nuevaFecha}}));
           }
         };
-        if(!zonas.length)return<div style={{...S.card,padding:"1.5rem",textAlign:"center",color:"#4b5563"}}>Primero creá zonas en el tab "Zonas y precios"</div>;
+        if(!zonas.length)return<div style={{...S.card,padding:"1.5rem",textAlign:"center",color:"#4b5563"}}>Primero creá grupos de tarifa en el tab "Grupos de tarifa"</div>;
         return(
           <div>
             <div style={{...S.card,padding:"0.65rem 1rem",marginBottom:"0.75rem",display:"flex",gap:"0.75rem",alignItems:"flex-start",flexWrap:"wrap"}}>
@@ -6722,12 +6799,12 @@ function TabLocalidades({cpExtra,setCpExtra}) {
         <div style={{ padding: "0.5rem 1rem", borderBottom: "1px solid #252d40", display: "flex", gap: "0", color: "#6b7280", fontSize: "0.65rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em" }}>
           <span style={{ width: "90px" }}>CP</span>
           <span style={{ flex: 1 }}>Partido</span>
-          <span style={{ width: "80px" }}>Zona ML</span>
+          <span style={{ width: "80px" }}>Zona</span>
           <span style={{ width: "80px" }}></span>
         </div>
         {filas.map(([cp, partido], i) => {
           const esCustom = CP_P_INIT[cp] !== partido || !CP_P_INIT[cp];
-          const zml = getZonaML(partido);
+          const zml = getZonaMLExt(partido, "");
           const isEdit = editCP === cp;
           return (
             <div key={cp} style={{ padding: "0.45rem 1rem", borderBottom: i < filas.length - 1 ? "1px solid #1a1f2e" : "none", display: "flex", alignItems: "center", gap: "0", background: esCustom ? "#0d1119" : "transparent" }}>
@@ -12781,6 +12858,7 @@ export default function App(){
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[sesion?.rol,puedeSuscribir]);
   const [zc,setZc]=useState(ZONAS_INIT);
+  const [zonasVer,setZonasVer]=useState(0); // se incrementa cuando cambia la tabla de zonas (config/zonasApp)
   const [lc,setLc]=useState(LOGISTICAS_INIT);
   const [mlTarifas,setMlTarifas]=useState(ML_TARIFAS_INIT);
   const [cpExtra,setCpExtra]=useState({});
@@ -12794,6 +12872,10 @@ export default function App(){
     const unsubZc=onSnapshot(doc(db,"config","zonas"),snap=>{
       if(snap.exists()){setZc(snap.data());}
     });
+    const unsubZa=onSnapshot(doc(db,"config","zonasApp"),snap=>{
+      aplicarZonasApp(snap.exists()?snap.data().zonas:null);
+      setZonasVer(v=>v+1); // fuerza el redibujado de los listados con la zona actualizada
+    },()=>{});
     const unsubMl=onSnapshot(doc(db,"config","mlTarifas"),snap=>{
       if(snap.exists()){setMlTarifas(snap.data());}
     });
@@ -12815,7 +12897,7 @@ export default function App(){
       Object.entries(data).forEach(([k,v])=>{CP_P[k]=v;});
       setCpExtra(data);
     });
-    return()=>{unsubLc();unsubZc();unsubCp();unsubMl();};
+    return()=>{unsubLc();unsubZc();unsubCp();unsubMl();unsubZa();};
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[sesion?.rol,puedeSuscribir]);
 
@@ -13547,7 +13629,7 @@ export default function App(){
         {tab==="imprimir"&&<TabImprimir envios={envios} setEnvios={setEnvios} zc={zc} lc={lc}/>}
         {tab==="manual"  &&<TabManual   setEnvios={setEnvios} onSuccess={()=>{mostrarToast("Envio agregado");}} lc={lc} enviosExistentes={envios} sesion={sesion}/>}
         {tab==="postventa"&&<TabPostVenta envios={envios} setEnvios={setEnvios} sesion={sesion} lc={lc} zc={zc} configExpedicion={configExpedicion} setConfigExpedicion={setConfigExpedicion} esAdmin={esAdmin}/>}
-        {tab==="tarifas" &&<TabTarifas  zc={zc} setZc={setZcPersist} lc={lc} setLc={setLcPersist} mlTarifas={mlTarifas} setMlTarifas={setMlTarifasPersist}/>}
+        {tab==="tarifas" &&<TabTarifas  zc={zc} setZc={setZcPersist} lc={lc} setLc={setLcPersist} mlTarifas={mlTarifas} setMlTarifas={setMlTarifasPersist} sesion={sesion}/>}
         {tab==="informe"     &&<TabInforme     envios={envios} zc={zc} lc={lc} mlTarifas={mlTarifas}/>}
         {tab==="liquidacion"    &&<TabLiquidacion    envios={envios} setEnvios={setEnvios} lc={lc} sesion={sesion}/>}
         {tab==="ctasctes"       &&<TabCtasCtes       envios={envios} lc={lc} sesion={sesion} pagosInicial={pagosCC} facturaClientes={facturaClientes} setFacturaCliente={setFacturaCliente}/>}
