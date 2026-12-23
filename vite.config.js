@@ -6,7 +6,7 @@ let gitHash = 'dev';
 try { gitHash = execSync('git rev-parse --short HEAD').toString().trim(); } catch {}
 
 export default defineConfig({
-  define: { __BUILD_HASH__: JSON.stringify(gitHash) },
+  define: { __BUILD_HASH__: JSON.stringify(gitHash), __BUILD_TIME__: JSON.stringify(new Date().toISOString()) },
   plugins: [react()],
   build: {
     minify: 'esbuild',

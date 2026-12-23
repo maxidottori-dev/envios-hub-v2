@@ -11,6 +11,11 @@ import { collection, onSnapshot, doc, getDoc, setDoc, deleteDoc, updateDoc, quer
 const VERSION = "2.1";
 // eslint-disable-next-line no-undef
 const BUILD_HASH = typeof __BUILD_HASH__ !== "undefined" ? __BUILD_HASH__ : "dev";
+const BUILD_TIME = typeof __BUILD_TIME__ !== "undefined" ? __BUILD_TIME__ : "";
+// Fecha y hora (Argentina) en que se compiló esta versión; se ve debajo de la versión para saber si el dispositivo tiene lo último
+const fmtBuildTime=()=>{if(!BUILD_TIME)return"";try{return new Date(BUILD_TIME).toLocaleString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false}).replace(",","");}catch{return"";}};
+function VersionChip(){return <span title={"Versión "+VERSION+" · build "+BUILD_HASH} style={{display:"inline-block",marginLeft:"6px",verticalAlign:"middle",background:"#1e2540",color:"#a5b4fc",border:"1px solid #3730a3",borderRadius:"5px",padding:"1px 7px",fontSize:"0.66rem",fontWeight:700,letterSpacing:"0.02em",fontFamily:"ui-monospace,Menlo,Consolas,monospace"}}>v{VERSION} · {BUILD_HASH}</span>;}
+function BuildTime(){const t=fmtBuildTime();return t?<div style={{color:"#6b7280",fontSize:"0.6rem",marginTop:"1px"}}>Actualizado {t}</div>:null;}
 
 // Estado derivado: si tiene trans asignado = asignado, si fue cancelado = cancelado, sino = sin_asignar
 function getEstado(e) {
@@ -830,7 +835,8 @@ function PantallaLogin({onLogin}){
         <div style={{textAlign:"center",marginBottom:"32px"}}>
           <div style={{width:"56px",height:"56px",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",borderRadius:"14px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"26px",margin:"0 auto 16px"}}>🛵</div>
           <div style={{fontWeight:800,fontSize:"1.5rem",color:"#fff"}}>EnviosHub</div>
-          <div style={{color:"#4b5563",fontSize:"0.8rem",marginTop:"4px"}}>v{VERSION} ({BUILD_HASH}) · UMP Papel Distribuidora</div>
+          <div style={{color:"#6b7280",fontSize:"0.8rem",marginTop:"6px"}}><VersionChip/> · UMP Papel Distribuidora</div>
+          <div style={{color:"#4b5563",fontSize:"0.68rem",marginTop:"3px"}}>{fmtBuildTime()?"Actualizado "+fmtBuildTime():""}</div>
         </div>
         <div style={{background:"#1a1f2e",border:"1px solid #252d40",borderRadius:"16px",padding:"28px"}}>
           <div style={{marginBottom:"16px"}}>
@@ -7469,7 +7475,8 @@ function VistaLogistica({envios,sesion,lc}){
       <div style={{position:"sticky",top:0,zIndex:100,background:"#0f1420",borderBottom:"1px solid #1a1f2e",padding:"0.7rem 1rem",display:"flex",alignItems:"center",gap:"0.75rem",flexWrap:"wrap"}}>
         <div style={{width:"26px",height:"26px",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",borderRadius:"7px",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>🛵</div>
         <div>
-          <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub <span style={{color:"#374151",fontSize:"0.6rem",fontWeight:400}}>v{VERSION} <span style={{color:"#374151",fontSize:"0.55rem",fontWeight:400}}>({BUILD_HASH})</span></span></div>
+          <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub<VersionChip/></div>
+          <BuildTime/>
           <div style={{color:lcD.color,fontSize:"0.65rem",fontWeight:700}}>{logNombre}</div>
         </div>
         <div style={{display:"flex",gap:"3px",flexWrap:"wrap",marginLeft:"8px"}}>
@@ -7975,7 +7982,8 @@ function VistaArmador({envios,setEnvios,colectas=[],setColectas,sesion,lc,armado
       <div style={{position:"sticky",top:0,zIndex:100,background:"#0f1420",borderBottom:"1px solid #1a1f2e"}}>
         <div style={{padding:"0.6rem 1rem",display:"flex",alignItems:"center",gap:"0.6rem",flexWrap:"wrap"}}>
           <div>
-            <div style={{fontWeight:800,fontSize:"0.9rem"}}>EnviosHub <span style={{color:"#374151",fontSize:"0.58rem",fontWeight:400}}>v{VERSION} ({BUILD_HASH})</span></div>
+            <div style={{fontWeight:800,fontSize:"0.9rem"}}>EnviosHub<VersionChip/></div>
+            <BuildTime/>
             <div style={{color:colorArm,fontSize:"0.72rem",fontWeight:700}}>{armador.nombre}</div>
           </div>
           {sesion.puedeSalida&&(
@@ -8137,7 +8145,8 @@ function VistaChofer({envios,setEnvios,sesion,lc}){
         <div style={{padding:"0.7rem 1rem",display:"flex",alignItems:"center",gap:"0.75rem"}}>
           <div style={{width:"26px",height:"26px",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",borderRadius:"7px",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,fontSize:"14px"}}>🛵</div>
           <div>
-            <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub <span style={{color:"#374151",fontSize:"0.6rem",fontWeight:400}}>v{VERSION} <span style={{color:"#374151",fontSize:"0.55rem",fontWeight:400}}>({BUILD_HASH})</span></span></div>
+            <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub<VersionChip/></div>
+          <BuildTime/>
             <div style={{color:lcD.color,fontSize:"0.65rem",fontWeight:700}}>{logNombre}</div>
           </div>
           <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:"0.75rem"}}>
@@ -9501,7 +9510,8 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
       <div style={{position:"sticky",top:0,zIndex:100,background:"#0f1420",borderBottom:"1px solid #1a1f2e",padding:"0.7rem 1rem",display:"flex",alignItems:"center",gap:"0.75rem",flexWrap:"wrap"}}>
         <div style={{width:"26px",height:"26px",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",borderRadius:"7px",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>🛵</div>
         <div>
-          <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub <span style={{color:"#374151",fontSize:"0.6rem",fontWeight:400}}>v{VERSION} <span style={{color:"#374151",fontSize:"0.55rem",fontWeight:400}}>({BUILD_HASH})</span></span></div>
+          <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub<VersionChip/></div>
+          <BuildTime/>
           <div style={{color:"#f59e0b",fontSize:"0.65rem",fontWeight:700}}>Expedición</div>
         </div>
         <div style={{display:"flex",gap:"4px",marginLeft:"0.75rem"}}>
@@ -13249,7 +13259,8 @@ export default function App(){
       <div style={{position:"sticky",top:0,zIndex:100,background:"#0f1420",borderBottom:"1px solid #1a1f2e",padding:"0.7rem 1rem",display:"flex",alignItems:"center",gap:"0.55rem",flexWrap:"wrap"}}>
         <div style={{width:"26px",height:"26px",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",borderRadius:"7px",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>🛵</div>
         <div style={{marginRight:"0.2rem"}}>
-          <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub <span style={{color:"#374151",fontSize:"0.6rem",fontWeight:400}}>v{VERSION} <span style={{color:"#374151",fontSize:"0.55rem",fontWeight:400}}>({BUILD_HASH})</span></span></div>
+          <div style={{fontWeight:800,fontSize:"0.92rem"}}>EnviosHub<VersionChip/></div>
+          <BuildTime/>
           <div style={{color:"#374151",fontSize:"0.58rem"}}>{syncLoading?"Conectando...":(envios.length>0?envios.length+" envios":"Sin envios")}</div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:"8px",padding:"4px 12px",borderRadius:"7px",background:"#12172a",border:"1px solid #1e2535",flexShrink:0,marginRight:"0.2rem"}}>
