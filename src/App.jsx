@@ -11524,14 +11524,14 @@ function TabSalida({envios,setEnvios,lc,sesion}){
     setLogSel(null);setTurnoSel([]);setLogPreSel(null);setSesionIds([]);setResultado(null);setQrInput("");setSelSalida(new Set());setModalCierre(false);setFirmaData(null);setNotasPendientes({});
   },[]);
 
-  // Agregar envíos seleccionados a la sesión manualmente (sin escanear) — cualquier usuario, solo NO Flex (los Flex se escanean sí o sí)
+  // Agregar envíos seleccionados a la sesión manualmente (sin escanear) — cualquier usuario, solo NO Flex (los Flex se escanean sí o sí); el admin puede incluir también Flex
   const despacharSeleccionados=useCallback(()=>{
-    const idsOk=[...selSalida].filter(id=>{const x=envios.find(v=>v.id===id);return x&&x.origen!=="ML";});
+    const idsOk=[...selSalida].filter(id=>{const x=envios.find(v=>v.id===id);return x&&(esAdmin||x.origen!=="ML");});
     if(!idsOk.length)return;
     setSesionIds(prev=>[...idsOk.filter(id=>!prev.includes(id)),...prev]);
     setSelSalida(new Set());
     beepOK();
-  },[selSalida,envios]);
+  },[selSalida,envios,esAdmin]);
 
   // ── Pedidos del día para la logística + turno seleccionados ───────
   // Los envíos sin turno asignado (legacy) no se excluyen para no trabar pedidos viejos.
@@ -12663,6 +12663,11 @@ function TabSalida({envios,setEnvios,lc,sesion}){
           <div style={{fontWeight:700,fontSize:"0.82rem",color:muted,textTransform:"uppercase",letterSpacing:"0.05em",flex:1}}>
             Pendientes · {lotePend.length}
           </div>
+          {(()=>{const sel=lotePend.filter(x=>esAdmin||x.origen!=="ML");if(sel.length<2)return null;const todos=sel.every(x=>selSalida.has(x.id));return(
+            <button onClick={()=>setSelSalida(todos?new Set():new Set(sel.map(x=>x.id)))}
+              style={{padding:"0.3rem 0.8rem",borderRadius:"8px",background:"transparent",border:`1px solid ${brd}`,color:muted,fontWeight:600,fontSize:"0.75rem",cursor:"pointer"}}>
+              {todos?"Ninguno":"Seleccionar todos"}
+            </button>);})()}
           {selSalida.size>0&&(
             <button onClick={despacharSeleccionados}
               style={{padding:"0.3rem 0.8rem",borderRadius:"8px",background:`linear-gradient(135deg,${logColor},${logColor}cc)`,border:"none",color:"#fff",fontWeight:700,fontSize:"0.75rem",cursor:"pointer"}}>
@@ -12681,7 +12686,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
                     background:selAdmin?"#0d0f2a":prep?"#0d0f1a":"transparent",
                     border:`1px solid ${selAdmin?"#6366f1":prep?"#1e293b":"transparent"}`,
                     opacity:prep?1:0.5}}>
-                    {e.origen!=="ML"&&(
+                    {(esAdmin||e.origen!=="ML")&&(
                       <div style={{paddingTop:"2px",flexShrink:0}}>
                         <input type="checkbox" checked={selAdmin} onChange={()=>setSelSalida(prev=>{const n=new Set(prev);n.has(e.id)?n.delete(e.id):n.add(e.id);return n;})}
                           style={{width:"15px",height:"15px",cursor:"pointer",accentColor:logColor}}/>
