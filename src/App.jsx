@@ -6,6 +6,7 @@ import { db, auth } from "./firebase.js";
 import { signInWithCustomToken, signOut, onAuthStateChanged } from "firebase/auth";
 import qrcode from "qrcode-generator";
 import { FORMATOS_LOG_EXT, matrizParaExcel } from "./etiqLogExt.js";
+import { imprimirEtiquetasUmpapel } from "./etiquetaUmpapel.js";
 import { collection, onSnapshot, doc, getDoc, setDoc, deleteDoc, updateDoc, query, where, getDocs, addDoc, serverTimestamp, limit, orderBy, writeBatch, runTransaction } from "firebase/firestore";
 
 const VERSION = "2.1";
@@ -1610,6 +1611,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
       {(e.bultos>0||e.origen==="Manual")&&<div style={{marginBottom:"0.65rem",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
         <div style={{color:"#6b7280",fontSize:"0.72rem"}}>{e.bultos||1} bulto{(e.bultos||1)>1?"s":""}{e.trans?" — "+e.trans:""}</div>
         {puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirEtiquetas(e,lc)} style={{...S.btnSm(false),color:"#6366f1",border:"1px solid #6366f1",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Imprimir etiquetas</button>}
+        {puedeVer(sesion,"accion_imprimir")&&e.preparado&&<button onClick={()=>imprimirEtiquetaUmpapel(e)} style={{...S.btnSm(false),color:"#34d399",border:"1px solid #065f46",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Etiquetas Umpapel</button>}
         {e.envioTransporte&&puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirRotulosTransporte(e)} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8",padding:"3px 12px",fontSize:"0.72rem"}}>🏷 Rótulos transporte</button>}
       </div>}
 
@@ -2892,6 +2894,12 @@ function qrDataURL(text,cell=5){
   q.addData(String(text));
   q.make();
   return q.createDataURL(cell,4);
+}
+
+// Etiqueta de bulto Umpapel (vertical 102x152). bultos: cantidad a imprimir (por defecto, la del envío)
+function imprimirEtiquetaUmpapel(envio,bultos){
+  const e=bultos?{...envio,bultos}:envio;
+  imprimirEtiquetasUmpapel(e,{qrUrl:t=>qrDataURL(t,4),zona:getZonaMLExt(e.partido,e.cp)});
 }
 
 function imprimirFormularioArmadoPV(caso, envioDoc, tipoLabelOverride){
@@ -7361,7 +7369,7 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
             <div>
               <div style={{fontSize:"0.88rem",fontWeight:600,color:"#e5e7eb"}}>Impresión automática de etiquetas</div>
               <div style={{fontSize:"0.72rem",color:"#6b7280",marginTop:"2px"}}>
-                {impresionHabilitada?"Habilitada — al confirmar un pedido NO FLEX con más de 1 bulto se imprimen las etiquetas de bultos adicionales automáticamente":"Deshabilitada — las etiquetas no se imprimirán automáticamente al escanear"}
+                {impresionHabilitada?"Habilitada — al marcar armado se imprimen las etiquetas Umpapel de todos los bultos (Tienda Nube y manuales; Flex solo con más de 1 bulto)":"Deshabilitada — las etiquetas no se imprimirán automáticamente al escanear"}
               </div>
             </div>
           </div>
@@ -9037,7 +9045,8 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
       armadoTs:ts,
       controladorId:controlador?.id||"",controladorNombre:controlador?.nombre||"",
     },{merge:true}).catch(err=>{console.error("Error persistiendo preparado:",err);alert("⚠️ El armado se registró pero no se pudo actualizar el estado del envío. Anotá el pedido y avisá al administrador.");});
-    if(bultos>1&&impresionHabilitada&&envio.origen!=="ML")imprimirEtiquetasExtra({...envio,bultos},lc);
+    // Etiquetas Umpapel: TN y manuales siempre; Flex solo si tiene más de 1 bulto. No se imprime al editar un armado.
+    if(!esEdit&&impresionHabilitada&&(envio.origen!=="ML"||bultos>1))imprimirEtiquetaUmpapel(envio,bultos);
   },[setEnvios,lc,impresionHabilitada,showOverlay]);
 
   // ── Lógica de confirmación para colectas ML (circuito separado de envios) ──
@@ -9452,7 +9461,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                 <button onClick={()=>setBultosSel(b=>Math.max(1,b-1))} style={{width:"38px",height:"38px",borderRadius:"8px",background:"#1a1f2e",border:"1px solid #374151",color:"#e5e7eb",fontSize:"1.3rem",cursor:"pointer"}}>−</button>
                 <span style={{fontSize:"1.8rem",fontWeight:900,color:"#e5e7eb",minWidth:"32px",textAlign:"center"}}>{bultosSel}</span>
                 <button onClick={()=>setBultosSel(b=>b+1)} style={{width:"38px",height:"38px",borderRadius:"8px",background:"#1a1f2e",border:"1px solid #374151",color:"#e5e7eb",fontSize:"1.3rem",cursor:"pointer"}}>+</button>
-                {bultosSel>1&&<span style={{fontSize:"0.68rem",color:impresionHabilitada?"#f59e0b":"#374151",marginLeft:"4px"}}>{impresionHabilitada?"🖨 "+(bultosSel-1)+" etiqueta"+(bultosSel>2?"s":"")+" a imprimir":"impresión deshabilitada"}</span>}
+                {(()=>{const fx=scanPendiente.origen==="ML";const n=(fx&&bultosSel<=1)?0:bultosSel;return !scanPendiente._isColecta&&<span style={{fontSize:"0.68rem",color:impresionHabilitada&&n>0?"#f59e0b":"#374151",marginLeft:"4px"}}>{impresionHabilitada?(n>0?"🖨 "+n+" etiqueta"+(n>1?"s":"")+" a imprimir":"sin etiqueta (Flex de 1 bulto)"):"impresión deshabilitada"}</span>;})()}
               </div>}
               {/* Selector de controlador — permite cambiar el ya seleccionado en fila 1 */}
               {listaControladores.length>0&&(
@@ -9740,6 +9749,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                   fontSize:"0.82rem",fontWeight:700,display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"}}>
                   <div>{resultado.msg}{resultado.envio&&<div style={{fontWeight:400,color:"#9ca3af",marginTop:"2px",fontSize:"0.75rem"}}>{resultado.envio.direccion}{resultado.envio.trans&&<span style={{color:lc[resultado.envio.trans]?.color||"#6b7280",fontWeight:700}}> · {resultado.envio.trans}</span>}{resultado.bultos>1&&<span style={{color:"#f59e0b",fontWeight:700}}> · {resultado.bultos} bultos</span>}</div>}</div>
                   {resultado.ok!==true&&<span style={{opacity:0.5,fontSize:"0.75rem",flexShrink:0}}>✕</span>}
+                  {resultado.ok===true&&resultado.envio&&!resultado.envio._isColecta&&resultado.envio.origen&&<button onClick={ev=>{ev.stopPropagation();imprimirEtiquetaUmpapel(resultado.envio,resultado.bultos);}} style={{flexShrink:0,background:"#0f1420",border:"1px solid #065f46",color:"#34d399",borderRadius:"6px",padding:"3px 9px",fontSize:"0.72rem",fontWeight:700,cursor:"pointer"}}>🖨 Reimprimir</button>}
                 </div>
               )}
             </div>
@@ -9838,6 +9848,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                               transition:"all .15s"}}>
                             {e.preparado?"✏️":"📦"}
                           </button>
+                          {e.preparado&&(!esFlex||(e.bultos||1)>1)&&<button onClick={()=>imprimirEtiquetaUmpapel(e)} title="Reimprimir etiquetas" style={{flexShrink:0,width:"34px",height:"34px",borderRadius:"8px",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:"0.95rem",background:"#0f1420",border:"1px solid #065f46",color:"#34d399"}}>🖨</button>}
                         </div>
                       </div>
                     );

@@ -51,6 +51,14 @@ export function separarDireccion(dirOriginal) {
 
 const esEfectivo = e => String(e.formaPago || "").toUpperCase().includes("EFECTIVO");
 
+// Monto a cobrar en la puerta: solo efectivo (o sin forma de pago pero con cobranza); cuenta corriente = 0
+export function montoCobrar(e) {
+  if (e.pagoEstado === "cuenta_corriente") return 0;
+  if (esEfectivo(e)) return e.importeOrden || e.cobranza || 0;
+  if (!e.formaPago && e.cobranza > 0) return e.cobranza;
+  return 0;
+}
+
 const fechaISO = e => (e.fechaVenta || "").slice(0, 10) || new Date().toISOString().slice(0, 10);
 
 export const dd_mm_yyyy = iso => { const [y, m, d] = String(iso).slice(0, 10).split("-"); return d && m && y ? `${d}/${m}/${y}` : String(iso || ""); };
@@ -80,10 +88,7 @@ export function filaExpress(e) {
   if (!cp) motivos.push("Sin código postal");
   const localidad = MAY(e.localidad || e.ciudad || e.partido);
   if (!localidad) motivos.push("Sin localidad");
-  let cobrar = 0;
-  if (e.pagoEstado === "cuenta_corriente") cobrar = 0;
-  else if (esEfectivo(e)) cobrar = e.importeOrden || e.cobranza || 0;
-  else if (!e.formaPago && e.cobranza > 0) cobrar = e.cobranza;
+  const cobrar = montoCobrar(e);
   const valor = e.importeOrden || e.cobranza || 0;
   const fila = [
     String(e.nroOrdenTN || e.nroSeguimiento || e.id || ""),
