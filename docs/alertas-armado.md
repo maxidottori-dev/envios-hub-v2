@@ -25,3 +25,12 @@
 `node --test tests/alertasArmado.test.js` (sin red, datos simulados). Luego ejecutar la compilación del proyecto y verificar preview antes de desplegar.
 ## Privacidad
 El monitor envía sólo totales por logística, horarios y recomendaciones; no nombres de clientes, direcciones, números de pedido ni datos personales. El endpoint protegido no devuelve los datos de pedidos ni ejecuta sincronización de pagos. 
+
+## Alternativa sin proveedor de correo: Dot
+El canal Dot agrega un modo de sólo lectura a la misma función, sin depender de Resend ni realizar escrituras en Firebase. Está desactivado por defecto. Devuelve únicamente totales de armado, carga No Flex, horarios y alertas; no pedidos ni personas.
+1. Crear un repositorio **privado y dedicado** bajo Umpapel, inicializado con README, accesible por el conector GitHub de ChatGPT. Nunca usar el repositorio público de Hub para guardar el estado.
+2. En Vercel (producción) guardar un secreto aleatorio exclusivo `HUB_ALERTAS_DOT_TOKEN` y `HUB_ALERTAS_DOT_ACTIVAS=true`. No usar ni compartir el secreto de correo o credenciales personales. Integrar y desplegar tras revisar el PR.
+3. En el repositorio privado guardar el mismo secreto en Actions, y copiar `docs/alertas-dot-workflow.yml` a `.github/workflows/alertas-dot.yml`. Configurar la variable `HUB_ALERTAS_DOT_ACTIVAS=true` cuando ambos lados estén listos. La plantilla verifica dos veces que el destino sea privado antes de guardar el agregado en `alertas.json`.
+4. Ejecutar manualmente Actions y verificar que `alertas.json` se actualice, con fecha y hora actuales. GitHub conserva historial de commits: mantener privado el repositorio; no publicar ni compartirlo fuera de la organización. Los fallos de la consulta no sobrescriben el último estado.
+5. Reactivar Dot sólo tras probar el acceso al archivo desde una ejecución programada. Dot verifica la antigüedad del estado (máximo 30 minutos) y sólo avisa ante riesgo o estado no disponible en horario operativo. Las consultas de Dot son como máximo horarias; GitHub actualiza cada diez minutos aproximadamente, sin garantía de puntualidad. Para alertas más rápidas, seguir usando el tablero o canal independiente.
+6. Para desactivar, poner ambas variables de activación en false. Rotar el secreto si se sospecha exposición.

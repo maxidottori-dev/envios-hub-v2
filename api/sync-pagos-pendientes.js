@@ -1,5 +1,5 @@
 import { exigirAuth } from "./_auth.js";
-import { monitorArmado } from "./_monitor-armado.js";
+import { monitorArmado, snapshotArmado } from "./_monitor-armado.js";
 import { initDb } from "./_firebase.js";
 import { getPagoEstadoInicial, esEfectivo } from "./_tn.js";
 
@@ -13,6 +13,7 @@ const TN_STOREID = process.env.TN_STORE_ID;
 // Se llama automáticamente desde el frontend al cargar la app.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  if (req.body?.modo === "alertas-armado-snapshot") return snapshotArmado(req, res);
   if (req.body?.modo === "alertas-armado") return monitorArmado(req, res);
   if (!(await exigirAuth(req, res, ["admin","colaborador"]))) return;
 

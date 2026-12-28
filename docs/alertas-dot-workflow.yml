@@ -1,0 +1,40 @@
+# Plantilla: guardar exclusivamente en un repositorio PRIVADO y dedicado.
+name: Actualizar alertas Hub para Dot
+on:
+  schedule:
+    - cron: '*/10 10-20 * * 1-6'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: hub-alertas-dot
+  cancel-in-progress: false
+jobs:
+  actualizar:
+    if: github.event.repository.private && vars.HUB_ALERTAS_DOT_ACTIVAS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Obtener y guardar únicamente agregados
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUB_ALERTAS_DOT_TOKEN: ${{ secrets.HUB_ALERTAS_DOT_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = true
+          test -n "$HUB_ALERTAS_DOT_TOKEN"
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp" "$tmp.json"' EXIT
+          curl --silent --show-error --fail --max-time 60 --output "$tmp" \
+            -X POST 'https://envios-hub-v2.vercel.app/api/sync-pagos-pendientes' \
+            -H "Authorization: Bearer $HUB_ALERTAS_DOT_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data '{"modo":"alertas-armado-snapshot"}'
+          jq -e -s 'length==1 and (.[0]| .ok==true and .version==1 and (.consultadoEn|type=="string") and (.alertas|type=="array"))' "$tmp" >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.private')" = true
+          branch="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.default_branch')"
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/alertas.json?ref=$branch" --jq '.sha' 2>/dev/null || true)"
+          jq -n --arg branch "$branch" --arg sha "$sha" --arg content "$(base64 -w0 "$tmp")" \
+            '{message:"Actualizar estado operativo",branch:$branch,content:$content} + (if $sha!="" then {sha:$sha} else {} end)' > "$tmp.json"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/alertas.json" --input "$tmp.json" --silent

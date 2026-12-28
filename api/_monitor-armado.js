@@ -3,6 +3,43 @@ import {safeEqual} from "./_auth.js";
 import {initDb} from "./_firebase.js";
 import {evaluarArmado,relojAR,HORIZONTE} from "../src/alertasArmado.js";
 
+async function leerArmado(now=new Date()) {
+  const fecha=relojAR(now).fecha;
+  const feriados=(process.env.HUB_ALERTAS_FERIADOS||"").split(",").map(s=>s.trim());
+  const vacio=evaluarArmado({now,feriados});
+  if(!vacio.activo)return {db:null,r:vacio};
+  const db=initDb();
+  const [a,b,c]=await Promise.all([
+    db.collection("envios").where("fecha","==",fecha).get(),
+    db.collection("envios").where("fechaVenta","==",fecha).get(),
+    db.collection("armados").where("ts",">=",new Date(now.getTime()-HORIZONTE*60000).toISOString()).where("ts","<=",now.toISOString()).get()
+  ]);
+  const envios=[...new Map([...a.docs,...b.docs].map(d=>[d.id,{...d.data(),id:d.id}])).values()];
+  return {db,r:evaluarArmado({envios,armados:c.docs.map(d=>d.data()),now,feriados})};
+}
+
+// Canal independiente, sólo lectura, sin correo ni escrituras en Firebase.
+// Tiene su propio secreto y debe habilitarse explícitamente en producción.
+export async function snapshotArmado(req,res) {
+  res.setHeader("Cache-Control","private, no-store, max-age=0");
+  const token=process.env.HUB_ALERTAS_DOT_TOKEN;
+  if(!token || !safeEqual(req.headers.authorization,"Bearer "+token))return res.status(401).json({error:"No autorizado"});
+  if(process.env.HUB_ALERTAS_DOT_ACTIVAS!=="true")return res.status(503).json({error:"Monitor desactivado"});
+  try {
+    const now=new Date();
+    const {r}=await leerArmado(now);
+    return res.status(200).json({
+      ok:true,version:1,consultadoEn:now.toISOString(),fecha:r.fecha,activo:r.activo,
+      pendientes:r.pendientes,noFlex:r.noFlex,proporcionEsfuerzoNoFlex:r.share,
+      escaneos:r.escaneos,ritmo:r.ritmo,sinObjetivo:r.sinObjetivo,sinControl:r.sinControl,
+      grupos:r.grupos.map(({logistica,objetivo,pendientes,noFlex,total,despachados,eta,nivel,estado})=>({logistica,objetivo,pendientes,noFlex,total,despachados,eta,nivel,estado})),
+      alertas:r.alertas.map(({id,nivel,titulo,detalle,accion})=>({id,nivel,titulo,detalle,accion})),
+    });
+  }catch {
+    return res.status(500).json({error:"No se pudo consultar el monitoreo"});
+  }
+}
+
 const cooldownMs=60*60000;
 const leaseMs=5*60000;
 // No se usa el token de Firebase en este modo: sólo un secreto específico del monitor,
@@ -16,17 +53,10 @@ export async function monitorArmado(req,res) {
   const to=process.env.HUB_ALERTAS_DESTINO;
   if(!apiKey||!from||!to)return res.status(503).json({error:"Falta configuración de correo"});
   try{
-    const now=new Date(), fecha=relojAR(now).fecha;
-    const feriados=(process.env.HUB_ALERTAS_FERIADOS||"").split(",").map(s=>s.trim());
-    if(!evaluarArmado({now,feriados}).activo)return res.status(200).json({ok:true,estado:"fuera de horario"});
-    const db=initDb();
-    const [a,b,c]=await Promise.all([
-      db.collection("envios").where("fecha","==",fecha).get(),
-      db.collection("envios").where("fechaVenta","==",fecha).get(),
-      db.collection("armados").where("ts",">=",new Date(now.getTime()-HORIZONTE*60000).toISOString()).where("ts","<=",now.toISOString()).get()
-    ]);
-    const envios=[...new Map([...a.docs,...b.docs].map(d=>[d.id,{...d.data(),id:d.id}])).values()];
-    const r=evaluarArmado({envios,armados:c.docs.map(d=>d.data()),now,feriados});
+    const now=new Date();
+    const {db,r}=await leerArmado(now);
+    if(!r.activo)return res.status(200).json({ok:true,estado:"fuera de horario"});
+    const fecha=r.fecha;
     const stateRef=db.collection("monitorAlertasArmado").doc(fecha);
     const stamp=now.getTime();
     // Sólo datos agregados, nunca direcciones, pedidos individuales ni nombres de clientes.
