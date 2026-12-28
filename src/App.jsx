@@ -64,7 +64,7 @@ const FEATURES=[
   {key:"tab_statsarmado",    grupo:"tabs",    label:"Stats Armado",      desc:"Estadísticas de armado: ranking de velocidad por armador, actividad por hora y log detallado de escaneos"},
   {key:"tab_consultaarmado", grupo:"tabs",    label:"Consulta Armado",   desc:"Consultar pedidos armados por rango de fecha; busca por nro de seguimiento, orden, venta, pack id, dirección, usuario o nombre"},
   {key:"tab_salida",      grupo:"tabs",    label:"Salida",            desc:"Escanear pedidos al entregarlos a la logística: despacho controlado por logística"},
-  {key:"tab_usuarios",    grupo:"tabs",    label:"Usuarios",          desc:"Administrar usuarios del sistema, sus roles, contraseñas y permisos"},
+  {key:"tab_usuarios",    grupo:"tabs",    defaultOff:true, label:"Usuarios",          desc:"Administrar usuarios del sistema, sus roles, contraseñas y permisos. Viene apagado: solo el admin o quien él habilite explícitamente"},
   {key:"tab_pendientes",  grupo:"tabs",    label:"Pendientes",         desc:"Alertas operativas: retiros vencidos, fechas pasadas, devoluciones y pedidos sin pago"},
   {key:"tab_postventa",   grupo:"tabs",    label:"Post Venta",         desc:"Casos de post venta: faltantes, cambios y reclamos. Crear, editar, imprimir formularios y etiquetas, y ver estadísticas"},
   {key:"tab_clientes",    grupo:"tabs",    label:"Clientes",           desc:"Ficha de clientes: datos de contacto, historial de pedidos y facturación"},
@@ -84,13 +84,17 @@ const FEATURES=[
 
 // Devuelve true si la sesión puede usar esa feature
 // Admin: siempre true. Colaborador: true por defecto, salvo que permisos[key]===false.
+// CONVENCIÓN DE SEGURIDAD: toda función NUEVA que se agregue a FEATURES debe llevar defaultOff:true
+// (nace apagada y el admin la habilita por usuario). Una clave que no exista en FEATURES se niega siempre al colaborador.
 function puedeVer(sesion,feature){
   if(!sesion)return false;
   if(sesion.rol==="admin")return true;
   if(sesion.rol!=="colaborador")return false;
   const p=sesion.permisos||{};
+  const def=FEATURES.find(f=>f.key===feature);
+  if(!def)return false; // clave desconocida: denegado
   // Features "defaultOff": solo habilitadas si el admin las activó explícitamente
-  if(FEATURES.find(f=>f.key===feature)?.defaultOff)return p[feature]===true;
+  if(def.defaultOff)return p[feature]===true;
   return p[feature]!==false;
 }
 // Reasignar la logística de un envío ya despachado: solo admin o usuario habilitado
@@ -7113,6 +7117,11 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
   const [toast,setToast]=useState("");
   const [permsOpenId,setPermsOpenId]=useState(null);
   const [tooltipKey,setTooltipKey]=useState(null);
+  const [verMatriz,setVerMatriz]=useState(false);
+  const [selId,setSelId]=useState(null);      // id del usuario elegido, "nuevo" o null
+  const [tabU,setTabU]=useState("permisos");
+  const [busqU,setBusqU]=useState("");
+  const [permBusq,setPermBusq]=useState("");
   const [nuevoArmador,setNuevoArmador]=useState("");
   const [editingArmId,setEditingArmId]=useState(null);
   const [editingArmNombre,setEditingArmNombre]=useState("");
@@ -7165,9 +7174,8 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
         if(!r.ok){const d=await r.json().catch(()=>({}));mostrarToast("⚠ No se pudo guardar la contraseña: "+(d.error||r.status));return;}
       }catch(e){mostrarToast("⚠ No se pudo guardar la contraseña");return;}
     }
-    setForm({usuario:"",password:"",rol:"colaborador",logistica:"",alias:"",armadorId:"",esChofer:false,activo:true});
-    setEditId(null);
     mostrarToast(editId?"Usuario actualizado":"Usuario creado");
+    setSelId(id);setEditId(id);setForm(p=>({...p,usuario:p.usuario.toLowerCase().trim(),password:""}));setTabU(form.rol==="colaborador"?"permisos":"datos");
   };
 
   const toggleActivo=async(u)=>{
@@ -7197,6 +7205,7 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
     if(!window.confirm(`¿Eliminar a "${u.usuario}" permanentemente? Esta acción no se puede deshacer.`))return;
     try{
       await deleteDoc(doc(db,"usuarios",u.id));
+      setSelId(null);setEditId(null);
       mostrarToast("Usuario eliminado");
     }catch(err){
       console.error("Error al eliminar usuario:",err);
@@ -7206,66 +7215,65 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
 
   const ROL_C={admin:{label:"Admin",color:"#6366f1"},colaborador:{label:"Colaborador",color:"#10b981"},logistica:{label:"Logistica",color:"#8b5cf6"},expedicion:{label:"Expedicion",color:"#f59e0b"},armador:{label:"Armador",color:"#06b6d4"}};
 
-  // Componente inline para el panel de permisos de un colaborador
-  const PanelPermisos=({u})=>{
+  const FORM_VACIO={usuario:"",password:"",rol:"colaborador",logistica:"",alias:"",armadorId:"",esChofer:false,activo:true};
+  const ORDEN_ROLES=["admin","colaborador","armador","expedicion","logistica"];
+  const GRUPO_ROL={admin:"Administradores",colaborador:"Gestión (colaboradores)",armador:"Armadores",expedicion:"Expedición",logistica:"Logísticas"};
+  const inicialesU=u=>String(u.alias||u.usuario||"?").trim().slice(0,2).toUpperCase();
+  const selUser=usuarios.find(x=>x.id===selId)||null;
+  const usuariosFiltrados=usuarios.filter(u=>!busqU.trim()||((u.usuario||"")+" "+(u.alias||"")).toLowerCase().includes(busqU.trim().toLowerCase()));
+  const nuevoUsuario=()=>{setForm(FORM_VACIO);setEditId(null);setSelId("nuevo");setTabU("datos");};
+  const elegirUsuario=u=>{editar(u);setSelId(u.id);setTabU(u.rol==="colaborador"?"permisos":"datos");};
+
+  // Panel de permisos de un colaborador (se llama como función, no como componente, para no perder el foco del buscador)
+  const renderPermisos=(u)=>{
+    if(u.rol==="admin")return<div style={{padding:"1.5rem",color:"#9ca3af",fontSize:"0.85rem"}}>El administrador tiene acceso total. No se configuran permisos.</div>;
+    if(u.rol!=="colaborador")return<div style={{padding:"1.2rem",color:"#9ca3af",fontSize:"0.85rem"}}>Este usuario tiene acceso según su rol ({(ROL_C[u.rol]||{}).label}), no por permisos individuales. Los datos de acceso están en la pestaña "Datos y acceso".</div>;
     const perms=u.permisos||{};
-    const grupos=[
-      {id:"tabs",   label:"Vistas (Tabs)",  color:"#6366f1"},
-      {id:"acciones",label:"Acciones",       color:"#10b981"},
-    ];
+    const hab=f=>f.defaultOff?perms[f.key]===true:perms[f.key]!==false;
+    const base=f=>!f.defaultOff;               // estado del perfil base (Colaborador)
+    const cambios=FEATURES.filter(f=>hab(f)!==base(f));
+    const mas=cambios.filter(f=>hab(f)).length,menos=cambios.length-mas;
+    const q=permBusq.trim().toLowerCase();
+    const grupos=[{id:"tabs",label:"Pestañas"},{id:"acciones",label:"Acciones"}];
+    const guardarTodo=async(obj)=>{setUsuarios(prev=>prev.map(x=>x.id===u.id?{...x,permisos:obj}:x));await setDoc(doc(db,"usuarios",u.id),{permisos:obj},{merge:true});};
     return(
-      <div style={{background:"#0d1221",borderTop:"1px solid #252d40",padding:"1rem"}}>
-        <div style={{fontSize:"0.72rem",fontWeight:700,color:"#9ca3af",marginBottom:"0.75rem",textTransform:"uppercase",letterSpacing:"0.06em"}}>
-          Permisos de <span style={{color:"#e5e7eb"}}>{u.usuario}</span>
-          <span style={{color:"#4b5563",fontWeight:400,marginLeft:"8px"}}>— por defecto todos habilitados (salvo "Reasignar envío despachado", que viene apagado); ajustá los que no apliquen</span>
+      <div>
+        <div style={{display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap",marginBottom:"0.7rem"}}>
+          <span style={{fontSize:"0.72rem",color:"#6b7280"}}>Perfil base</span>
+          <span style={{padding:"3px 10px",borderRadius:"8px",fontSize:"0.72rem",border:"1px solid "+(cambios.length?"#252d40":"#4f46e5"),background:cambios.length?"transparent":"#1a1f3a",color:cambios.length?"#9ca3af":"#a5b4fc"}}>Colaborador</span>
+          {cambios.length>0&&<span style={{padding:"3px 10px",borderRadius:"8px",fontSize:"0.72rem",border:"1px solid #4f46e5",background:"#1a1f3a",color:"#a5b4fc"}}>Personalizado ({mas>0?"+"+mas:"0"} / −{menos})</span>}
+          <input value={permBusq} onChange={e=>setPermBusq(e.target.value)} placeholder="Buscar función" style={{...S.input,marginLeft:"auto",width:"150px",padding:"4px 8px",fontSize:"0.76rem"}}/>
         </div>
         {grupos.map(g=>{
-          const feats=FEATURES.filter(f=>f.grupo===g.id);
+          const feats=FEATURES.filter(f=>f.grupo===g.id&&(!q||(f.label+" "+f.desc).toLowerCase().includes(q)));
+          if(!feats.length)return null;
           return(
-            <div key={g.id} style={{marginBottom:"0.85rem"}}>
-              <div style={{color:g.color,fontSize:"0.65rem",fontWeight:700,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:"6px",paddingBottom:"4px",borderBottom:"1px solid #1a1f2e"}}>{g.label}</div>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:"4px"}}>
-                {feats.map(f=>{
-                  const habilitado=f.defaultOff?perms[f.key]===true:perms[f.key]!==false;
-                  const ttId=u.id+"_"+f.key;
-                  return(
-                    <div key={f.key} style={{display:"flex",alignItems:"center",gap:"8px",padding:"5px 8px",borderRadius:"6px",background:habilitado?"#0f1a10":"#1c0a0a",border:"1px solid "+(habilitado?"#1a3a1a":"#3a1a1a"),cursor:"pointer",userSelect:"none"}}
-                      onClick={()=>togglePerm(u,f.key)}>
-                      {/* Toggle visual */}
-                      <div style={{width:"32px",height:"18px",borderRadius:"9px",background:habilitado?"#10b981":"#374151",position:"relative",flexShrink:0,transition:"background 0.2s"}}>
-                        <div style={{position:"absolute",top:"2px",left:habilitado?"14px":"2px",width:"14px",height:"14px",borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/>
-                      </div>
-                      <span style={{color:habilitado?"#d1fae5":"#6b7280",fontSize:"0.78rem",fontWeight:habilitado?600:400,flex:1}}>{f.label}</span>
-                      {/* Tooltip button */}
-                      <div style={{position:"relative",flexShrink:0}}
-                        onMouseEnter={e=>{e.stopPropagation();setTooltipKey(ttId);}}
-                        onMouseLeave={()=>setTooltipKey(null)}
-                        onClick={e=>e.stopPropagation()}>
-                        <span style={{color:"#4b5563",fontSize:"0.72rem",cursor:"default",padding:"0 3px"}}>ℹ</span>
-                        {tooltipKey===ttId&&(
-                          <div style={{position:"absolute",bottom:"calc(100% + 6px)",right:0,background:"#1a1f2e",border:"1px solid #374151",borderRadius:"8px",padding:"7px 10px",width:"230px",fontSize:"0.72rem",color:"#d1d5db",lineHeight:1.4,zIndex:200,pointerEvents:"none",boxShadow:"0 4px 16px rgba(0,0,0,0.6)"}}>
-                            {f.desc}
-                          </div>
-                        )}
-                      </div>
+            <div key={g.id}>
+              <div style={{fontSize:"0.66rem",fontWeight:700,letterSpacing:"0.07em",textTransform:"uppercase",color:"#6b7280",margin:"10px 0 2px"}}>{g.label}</div>
+              {feats.map(f=>{
+                const on=hab(f),dif=on!==base(f);
+                return(
+                  <div key={f.key} onClick={()=>togglePerm(u,f.key)} style={{display:"flex",alignItems:"center",gap:"10px",padding:"7px 4px",borderBottom:"1px solid #1a1f2e",cursor:"pointer"}}>
+                    <div style={{width:"32px",height:"18px",borderRadius:"9px",background:on?"#10b981":"#374151",position:"relative",flexShrink:0,transition:"background 0.2s"}}>
+                      <div style={{position:"absolute",top:"2px",left:on?"16px":"2px",width:"14px",height:"14px",borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/>
                     </div>
-                  );
-                })}
-              </div>
+                    <div style={{flex:1,minWidth:0}}>
+                      <div style={{fontSize:"0.82rem",fontWeight:600,color:on?"#e5e7eb":"#9ca3af"}}>{f.label}</div>
+                      <div style={{fontSize:"0.7rem",color:"#6b7280"}}>{f.desc}</div>
+                    </div>
+                    {dif&&<span style={{padding:"1px 7px",borderRadius:"6px",fontSize:"0.62rem",fontWeight:700,background:"#1c1500",color:"#fbbf24",flexShrink:0}}>cambiado: {on?"encendido":"apagado"}</span>}
+                    {f.defaultOff&&!on&&<span style={{fontSize:"0.62rem",color:"#6b7280",flexShrink:0}}>sensible · apagada</span>}
+                  </div>
+                );
+              })}
             </div>
           );
         })}
-        <div style={{display:"flex",gap:"8px",marginTop:"4px"}}>
-          <button onClick={async()=>{
-            const todo={};FEATURES.forEach(f=>{todo[f.key]=true;});
-            setUsuarios(prev=>prev.map(x=>x.id===u.id?{...x,permisos:todo}:x));
-            await setDoc(doc(db,"usuarios",u.id),{permisos:todo},{merge:true});
-          }} style={{...S.btnSm(false),color:"#10b981",borderColor:"#065f46",fontSize:"0.7rem"}}>Habilitar todo</button>
-          <button onClick={async()=>{
-            const nada={};FEATURES.forEach(f=>{nada[f.key]=false;});
-            setUsuarios(prev=>prev.map(x=>x.id===u.id?{...x,permisos:nada}:x));
-            await setDoc(doc(db,"usuarios",u.id),{permisos:nada},{merge:true});
-          }} style={{...S.btnSm(false),color:"#f87171",borderColor:"#7f1d1d",fontSize:"0.7rem"}}>Deshabilitar todo</button>
+        <div style={{display:"flex",gap:"8px",marginTop:"12px",flexWrap:"wrap"}}>
+          <button onClick={async()=>{if(!window.confirm("¿Volver a los permisos del perfil Colaborador (se descartan los cambios de este usuario)?"))return;setUsuarios(prev=>prev.map(x=>x.id===u.id?{...x,permisos:{}}:x));await updateDoc(doc(db,"usuarios",u.id),{permisos:{}});}} style={{...S.btnSm(false),fontSize:"0.7rem"}}>Restablecer al perfil</button>
+          <button onClick={()=>{const todo={};FEATURES.forEach(f=>{todo[f.key]=true;});guardarTodo(todo);}} style={{...S.btnSm(false),color:"#10b981",borderColor:"#065f46",fontSize:"0.7rem"}}>Habilitar todo</button>
+          <button onClick={()=>{const nada={};FEATURES.forEach(f=>{nada[f.key]=false;});guardarTodo(nada);}} style={{...S.btnSm(false),color:"#f87171",borderColor:"#7f1d1d",fontSize:"0.7rem"}}>Deshabilitar todo</button>
+          <button onClick={()=>setVerMatriz(true)} style={{...S.btnSm(false,"#6366f1"),fontSize:"0.7rem",marginLeft:"auto"}}>Ver matriz de todos ↗</button>
         </div>
       </div>
     );
@@ -7277,104 +7285,161 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
     <div>
       {toast&&<div style={{position:"fixed",top:"16px",right:"16px",zIndex:999,background:"#041f14",border:"1px solid #10b981",borderRadius:"10px",padding:"0.6rem 1.1rem",color:"#34d399",fontWeight:700,fontSize:"0.82rem"}}>{toast}</div>}
 
-      {/* Formulario nuevo/editar */}
-      <div style={{...S.card,padding:"1.1rem",marginBottom:"1rem"}}>
-        <div style={{fontWeight:700,fontSize:"0.9rem",marginBottom:"0.85rem",color:"#e5e7eb"}}>{editId?"Editar usuario":"Nuevo usuario"}</div>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:"0.65rem",marginBottom:"0.75rem"}}>
-          <div>
-            <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Usuario</div>
-            <input value={form.usuario} onChange={e=>setForm(p=>({...p,usuario:e.target.value}))} placeholder="nombre.usuario" style={{...S.input,width:"100%"}}/>
-          </div>
-          <div>
-            <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Contraseña</div>
-            <input type="password" autoComplete="new-password" value={form.password} onChange={e=>setForm(p=>({...p,password:e.target.value}))} placeholder={editId?"(dejar vacío para no cambiarla)":"contraseña (mín. 6)"} style={{...S.input,width:"100%"}}/>
-          </div>
-          <div>
-            <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Rol</div>
-            <select value={form.rol} onChange={e=>setForm(p=>({...p,rol:e.target.value,logistica:"",alias:"",armadorId:""}))} style={{...S.input,width:"100%"}}>
-              <option value="admin">Administrador</option>
-              <option value="colaborador">Colaborador</option>
-              <option value="logistica">Logistica</option>
-              <option value="expedicion">Expedicion</option>
-              <option value="armador">Armador</option>
-            </select>
-          </div>
-          {form.rol==="logistica"&&<div>
-            <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Nombre visible para la logística</div>
-            <input value={form.alias||""} onChange={ev=>setForm(p=>({...p,alias:ev.target.value}))} placeholder="Ej: Logística 1" style={{...S.input,width:"100%",marginBottom:"8px"}}/>
-            <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Logistica asignada</div>
-            <select value={form.logistica} onChange={e=>setForm(p=>({...p,logistica:e.target.value}))} style={{...S.input,width:"100%"}}>
-              <option value="">Elegir...</option>
-              {logActivas.map(l=><option key={l} value={l}>{l}</option>)}
-            </select>
-          </div>}
-          {(form.rol==="armador"||form.rol==="colaborador")&&<div>
-            <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>
-              Armador vinculado{form.rol==="colaborador"&&<span style={{fontWeight:400,marginLeft:"4px"}}>(opcional)</span>}
-            </div>
-            <select value={form.armadorId} onChange={e=>setForm(p=>({...p,armadorId:e.target.value}))} style={{...S.input,width:"100%"}}>
-              <option value="">{form.rol==="armador"?"Elegir...":"Ninguno"}</option>
-              {armadoresConfig.map(a=><option key={a.id} value={a.id}>{a.nombre}</option>)}
-            </select>
-            {form.rol==="armador"&&armadoresConfig.length===0&&<div style={{color:"#f59e0b",fontSize:"0.7rem",marginTop:"4px"}}>No hay armadores configurados todavía — agregá uno en la sección Expedición más abajo.</div>}
-          </div>}
-        </div>
-        <div style={{display:"flex",gap:"0.5rem"}}>
-          <button onClick={guardar} style={{...S.btn(true),background:"linear-gradient(135deg,#6366f1,#8b5cf6)"}}>{editId?"Guardar cambios":"Crear usuario"}</button>
-          <button onClick={async()=>{
-            if(!window.confirm("Convierte todas las contraseñas que sigan en texto plano a formato protegido (hash). No cambia ninguna contraseña. ¿Continuar?"))return;
-            try{const r=await apiFetch("/api/admin-usuarios",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"migrar"})});const d=await r.json();mostrarToast(r.ok?`🔒 ${d.migrados} contraseña(s) protegidas (de ${d.total} usuarios)`:"⚠ "+(d.error||r.status));}catch(e){mostrarToast("⚠ Error de conexión");}
-          }} style={{...S.btn(false),color:"#10b981",borderColor:"#065f46"}}>🔒 Proteger contraseñas</button>
-          {editId&&<button onClick={()=>{setEditId(null);setForm({usuario:"",password:"",rol:"colaborador",logistica:"",alias:"",armadorId:"",esChofer:false,activo:true});}} style={S.btn(false)}>Cancelar</button>}
-        </div>
-      </div>
-
-      {/* Lista usuarios */}
-      <div style={{...S.card,padding:0,overflow:"hidden"}}>
-        <div style={{padding:"0.75rem 1rem",background:"#12172a",borderBottom:"1px solid #252d40",fontSize:"0.72rem",fontWeight:700,color:"#6b7280",textTransform:"uppercase",letterSpacing:"0.06em"}}>Usuarios del sistema</div>
-        {usuarios.length===0&&<div style={{padding:"2rem",textAlign:"center",color:"#4b5563"}}>No hay usuarios creados</div>}
-        {usuarios.map(u=>{
-          const rc=ROL_C[u.rol]||ROL_C.colaborador;
-          const permsOpen=permsOpenId===u.id;
+      {/* Matriz de permisos: quién puede qué (solo lectura) */}
+      <div style={{marginBottom:"1rem"}}>
+        <button onClick={()=>setVerMatriz(v=>!v)} style={S.btnSm(verMatriz,"#6366f1")}>🔐 {verMatriz?"Ocultar":"Ver"} matriz de permisos</button>
+        {verMatriz&&(()=>{
+          const cols=usuarios.filter(u=>u.rol==="colaborador"&&u.activo!==false);
+          const celda=(u,f)=>puedeVer({rol:"colaborador",permisos:u.permisos||{}},f.key);
           return(
-            <div key={u.id} style={{borderBottom:"1px solid #1a1f2e",opacity:u.activo?1:0.55}}>
-              {/* Fila principal del usuario */}
-              <div style={{padding:"0.75rem 1rem",display:"flex",alignItems:"center",gap:"0.75rem",flexWrap:"wrap"}}>
-                <div style={{flex:1,minWidth:"120px"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:"8px",flexWrap:"wrap"}}>
-                    <span style={{color:"#e5e7eb",fontWeight:600,fontSize:"0.88rem"}}>{u.usuario}</span>
-                    <span style={{padding:"1px 8px",background:rc.color+"22",color:rc.color,borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>{rc.label}</span>
-                    {u.rol==="logistica"&&u.logistica&&<span style={{padding:"1px 8px",background:lc[u.logistica]?.bg||"#1a1f2e",color:lc[u.logistica]?.color||"#6b7280",borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>{u.logistica}</span>}
-                    {(u.rol==="armador"||u.armadorId)&&u.armadorId&&<span style={{padding:"1px 8px",background:"#0c2a30",color:armadoresConfig.find(a=>a.id===u.armadorId)?.color||"#06b6d4",borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>{u.rol==="colaborador"?"📦 ":""}{armadoresConfig.find(a=>a.id===u.armadorId)?.nombre||"⚠ armador no encontrado"}</span>}
-                    {u.rol==="armador"&&u.puedeSalida&&<span style={{padding:"1px 8px",background:"#1a0f2e",color:"#a78bfa",borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>🚚 + Salida</span>}
-                    {u.esChofer&&<span style={{padding:"1px 8px",background:"#1c1500",color:"#f59e0b",borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>🛵 Chofer</span>}
-                    {!u.activo&&<span style={{padding:"1px 8px",background:"#1c0a0a",color:"#f87171",borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>Inactivo</span>}
-                    {u.rol==="colaborador"&&u.permisos&&Object.values(u.permisos).some(v=>v===false)&&(
-                      <span style={{padding:"1px 8px",background:"#1c1500",color:"#f59e0b",borderRadius:"5px",fontSize:"0.65rem",fontWeight:700}}>Permisos personalizados</span>
-                    )}
-                  </div>
-                </div>
-                <div style={{display:"flex",gap:"0.4rem",flexWrap:"wrap"}}>
-                  {u.rol==="colaborador"&&(
-                    <button onClick={()=>setPermsOpenId(permsOpen?null:u.id)} style={{...S.btnSm(permsOpen,"#8b5cf6"),fontSize:"0.72rem"}}>
-                      {permsOpen?"▲ Permisos":"▼ Permisos"}
-                    </button>
-                  )}
-                  {u.rol==="armador"&&(
-                    <button onClick={()=>toggleSalidaArmador(u)} style={{...S.btnSm(!!u.puedeSalida,"#a78bfa"),fontSize:"0.72rem"}}>
-                      {u.puedeSalida?"🚚 Salida: ON":"🚚 Salida: OFF"}
-                    </button>
-                  )}
-                  <button onClick={()=>editar(u)} style={{...S.btnSm(false),color:"#6366f1"}}>Editar</button>
-                  <button onClick={()=>toggleActivo(u)} style={S.btnSm(u.activo,u.activo?"#ef4444":"#10b981")}>{u.activo?"Desactivar":"Activar"}</button>
-                  {esAdmin&&<button onClick={()=>eliminarUsuario(u)} style={{...S.btnSm(false),color:"#f87171",borderColor:"#7f1d1d",fontSize:"0.7rem"}}>🗑</button>}
-                </div>
-              </div>
-              {/* Panel de permisos — solo colaboradores */}
-              {permsOpen&&u.rol==="colaborador"&&<PanelPermisos u={u}/>}
+            <div style={{...S.card,padding:"0.9rem",marginTop:"0.6rem",overflowX:"auto"}}>
+              <div style={{color:"#6b7280",fontSize:"0.72rem",marginBottom:"0.6rem"}}>Admin: acceso total. Armador, Expedición y Logística: acceso según su rol (no depende de esta tabla). Acá se ven los colaboradores activos; se cambian desde "Permisos" de cada usuario.</div>
+              {cols.length===0?<div style={{color:"#4b5563",fontSize:"0.8rem"}}>No hay colaboradores activos.</div>:(
+                <table style={{borderCollapse:"collapse",fontSize:"0.74rem",width:"100%"}}>
+                  <thead><tr>
+                    <th style={{textAlign:"left",padding:"4px 8px",color:"#9ca3af",borderBottom:"1px solid #252d40"}}>Función</th>
+                    {cols.map(u=><th key={u.id} style={{padding:"4px 8px",color:"#e5e7eb",borderBottom:"1px solid #252d40",whiteSpace:"nowrap"}}>{u.alias||u.usuario}</th>)}
+                  </tr></thead>
+                  <tbody>
+                    {FEATURES.map(f=>(
+                      <tr key={f.key}>
+                        <td style={{padding:"3px 8px",color:"#cbd5e1",borderBottom:"1px solid #12182a",whiteSpace:"nowrap"}}>{f.grupo==="tabs"?"Tab · ":"Acción · "}{f.label}{f.defaultOff&&<span style={{marginLeft:"6px",color:"#f59e0b",fontSize:"0.62rem"}}>apagada por defecto</span>}</td>
+                        {cols.map(u=>{const ok=celda(u,f);return<td key={u.id} style={{textAlign:"center",padding:"3px 8px",borderBottom:"1px solid #12182a",color:ok?"#10b981":"#4b5563",fontWeight:700}}>{ok?"✓":"—"}</td>;})}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           );
-        })}
+        })()}
+      </div>
+
+      {/* ═══ Usuarios y permisos: lista a la izquierda, detalle a la derecha ═══ */}
+      <div style={{display:"flex",gap:"12px",alignItems:"flex-start",flexWrap:"wrap"}}>
+        {/* Lista */}
+        <div style={{...S.card,padding:"8px",width:"270px",flex:"0 0 270px",maxWidth:"100%"}}>
+          <div style={{display:"flex",gap:"6px",padding:"2px 2px 8px"}}>
+            <input value={busqU} onChange={e=>setBusqU(e.target.value)} placeholder="Buscar usuario" style={{...S.input,flex:1,minWidth:0,padding:"5px 8px",fontSize:"0.8rem"}}/>
+            <button onClick={nuevoUsuario} style={{...S.btnSm(selId==="nuevo","#6366f1"),whiteSpace:"nowrap"}}>+ Nuevo</button>
+          </div>
+          {usuarios.length===0&&<div style={{padding:"1.2rem",textAlign:"center",color:"#4b5563",fontSize:"0.8rem"}}>No hay usuarios creados</div>}
+          {ORDEN_ROLES.map(r=>{
+            const lista=usuariosFiltrados.filter(u=>(ROL_C[u.rol]?u.rol:"colaborador")===r);
+            if(!lista.length)return null;
+            return(
+              <div key={r}>
+                <div style={{fontSize:"0.62rem",fontWeight:700,letterSpacing:"0.07em",color:"#6b7280",textTransform:"uppercase",padding:"8px 8px 3px"}}>{GRUPO_ROL[r]}</div>
+                {lista.map(u=>{
+                  const on=selId===u.id;
+                  return(
+                    <div key={u.id} onClick={()=>elegirUsuario(u)} style={{display:"flex",alignItems:"center",gap:"8px",padding:"6px 8px",borderRadius:"8px",cursor:"pointer",background:on?"#1a1f3a":"transparent",border:"1px solid "+(on?"#4f46e5":"transparent"),opacity:u.activo?1:0.5}}>
+                      <div style={{width:"28px",height:"28px",borderRadius:"50%",background:(ROL_C[u.rol]||ROL_C.colaborador).color+"33",color:(ROL_C[u.rol]||ROL_C.colaborador).color,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"0.68rem",fontWeight:800,flexShrink:0}}>{inicialesU(u)}</div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:"0.82rem",fontWeight:600,color:"#e5e7eb",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{u.alias||u.usuario}</div>
+                        {(u.rol==="logistica"&&u.logistica)||(u.armadorId&&armadoresConfig.find(a=>a.id===u.armadorId))?<div style={{fontSize:"0.65rem",color:"#6b7280",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{u.rol==="logistica"?u.logistica:armadoresConfig.find(a=>a.id===u.armadorId)?.nombre}</div>:null}
+                      </div>
+                      <div title={u.activo?"Activo":"Inactivo"} style={{width:"7px",height:"7px",borderRadius:"50%",background:u.activo?"#10b981":"#4b5563",flexShrink:0}}/>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Detalle */}
+        <div style={{...S.card,padding:"1rem 1.1rem",flex:"1 1 340px",minWidth:0}}>
+          {!selId&&<div style={{padding:"3rem 1rem",textAlign:"center",color:"#4b5563",fontSize:"0.85rem"}}>Elegí un usuario de la lista o creá uno nuevo.</div>}
+          {selId&&(()=>{
+            const u=selId==="nuevo"?null:selUser;
+            if(selId!=="nuevo"&&!u)return<div style={{padding:"2rem",textAlign:"center",color:"#4b5563"}}>Usuario no encontrado.</div>;
+            const rc=ROL_C[(u?u.rol:form.rol)]||ROL_C.colaborador;
+            const tab=u?tabU:"datos";
+            return(
+              <div>
+                <div style={{display:"flex",alignItems:"center",gap:"10px",marginBottom:"0.8rem",flexWrap:"wrap"}}>
+                  <div style={{width:"38px",height:"38px",borderRadius:"50%",background:rc.color+"33",color:rc.color,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"0.8rem",fontWeight:800}}>{u?inicialesU(u):"+"}</div>
+                  <div style={{minWidth:0}}>
+                    <div style={{fontSize:"1rem",fontWeight:700,color:"#e5e7eb"}}>{u?(u.alias||u.usuario):"Nuevo usuario"}</div>
+                    {u&&<div style={{fontSize:"0.7rem",color:"#6b7280"}}>{u.usuario}</div>}
+                  </div>
+                  <span style={{padding:"2px 9px",background:rc.color+"22",color:rc.color,borderRadius:"6px",fontSize:"0.68rem",fontWeight:700}}>{rc.label}</span>
+                  {u&&!u.activo&&<span style={{padding:"2px 9px",background:"#1c0a0a",color:"#f87171",borderRadius:"6px",fontSize:"0.68rem",fontWeight:700}}>Inactivo</span>}
+                  {u&&<div style={{marginLeft:"auto",display:"flex",gap:"6px"}}>
+                    <button onClick={()=>toggleActivo(u)} style={S.btnSm(u.activo,u.activo?"#ef4444":"#10b981")}>{u.activo?"Desactivar":"Activar"}</button>
+                    {esAdmin&&<button onClick={()=>eliminarUsuario(u)} title="Eliminar" style={{...S.btnSm(false),color:"#f87171",borderColor:"#7f1d1d",fontSize:"0.7rem"}}>🗑</button>}
+                  </div>}
+                </div>
+                {u&&<div style={{display:"flex",gap:"4px",borderBottom:"1px solid #252d40",marginBottom:"0.9rem"}}>
+                  {[["permisos","Permisos"],["datos","Datos y acceso"]].map(([k,l])=>(
+                    <div key={k} onClick={()=>setTabU(k)} style={{padding:"6px 14px",fontSize:"0.8rem",cursor:"pointer",fontWeight:tab===k?700:500,color:tab===k?"#e5e7eb":"#6b7280",borderBottom:"2px solid "+(tab===k?"#6366f1":"transparent")}}>{l}</div>
+                  ))}
+                </div>}
+
+                {tab==="permisos"&&u&&renderPermisos(u)}
+
+                {tab==="datos"&&(
+                  <div>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:"0.65rem",marginBottom:"0.9rem"}}>
+                      <div>
+                        <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Usuario</div>
+                        <input value={form.usuario} onChange={e=>setForm(p=>({...p,usuario:e.target.value}))} placeholder="nombre.usuario" style={{...S.input,width:"100%"}}/>
+                      </div>
+                      <div>
+                        <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Contraseña</div>
+                        <input type="password" autoComplete="new-password" value={form.password} onChange={e=>setForm(p=>({...p,password:e.target.value}))} placeholder={editId?"(dejar vacío para no cambiarla)":"contraseña (mín. 6)"} style={{...S.input,width:"100%"}}/>
+                      </div>
+                      <div>
+                        <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Rol</div>
+                        <select value={form.rol} onChange={e=>setForm(p=>({...p,rol:e.target.value,logistica:"",alias:"",armadorId:""}))} style={{...S.input,width:"100%"}}>
+                          <option value="admin">Administrador</option>
+                          <option value="colaborador">Colaborador</option>
+                          <option value="logistica">Logistica</option>
+                          <option value="expedicion">Expedicion</option>
+                          <option value="armador">Armador</option>
+                        </select>
+                      </div>
+                      {form.rol==="logistica"&&<div>
+                        <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Nombre visible para la logística</div>
+                        <input value={form.alias||""} onChange={ev=>setForm(p=>({...p,alias:ev.target.value}))} placeholder="Ej: Logística 1" style={{...S.input,width:"100%",marginBottom:"8px"}}/>
+                        <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Logistica asignada</div>
+                        <select value={form.logistica} onChange={e=>setForm(p=>({...p,logistica:e.target.value}))} style={{...S.input,width:"100%"}}>
+                          <option value="">Elegir...</option>
+                          {logActivas.map(l=><option key={l} value={l}>{l}</option>)}
+                        </select>
+                      </div>}
+                      {(form.rol==="armador"||form.rol==="colaborador")&&<div>
+                        <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>
+                          Armador vinculado{form.rol==="colaborador"&&<span style={{fontWeight:400,marginLeft:"4px"}}>(opcional)</span>}
+                        </div>
+                        <select value={form.armadorId} onChange={e=>setForm(p=>({...p,armadorId:e.target.value}))} style={{...S.input,width:"100%"}}>
+                          <option value="">{form.rol==="armador"?"Elegir...":"Ninguno"}</option>
+                          {armadoresConfig.map(a=><option key={a.id} value={a.id}>{a.nombre}</option>)}
+                        </select>
+                        {form.rol==="armador"&&armadoresConfig.length===0&&<div style={{color:"#f59e0b",fontSize:"0.7rem",marginTop:"4px"}}>No hay armadores configurados todavía — agregá uno en la sección Expedición más abajo.</div>}
+                      </div>}
+                    </div>
+                    {u&&u.rol==="armador"&&(
+                      <div onClick={()=>toggleSalidaArmador(u)} style={{display:"flex",alignItems:"center",gap:"10px",padding:"8px 10px",borderRadius:"8px",background:"#12172a",border:"1px solid #252d40",cursor:"pointer",marginBottom:"0.9rem"}}>
+                        <div style={{width:"32px",height:"18px",borderRadius:"9px",background:u.puedeSalida?"#a78bfa":"#374151",position:"relative",flexShrink:0}}><div style={{position:"absolute",top:"2px",left:u.puedeSalida?"16px":"2px",width:"14px",height:"14px",borderRadius:"50%",background:"#fff",transition:"left 0.2s"}}/></div>
+                        <div><div style={{fontSize:"0.82rem",fontWeight:600,color:"#e5e7eb"}}>🚚 Puede pasar a modo Salida</div><div style={{fontSize:"0.7rem",color:"#6b7280"}}>Permite que este armador despache sin volver a iniciar sesión.</div></div>
+                      </div>
+                    )}
+                    <div style={{display:"flex",gap:"0.5rem",flexWrap:"wrap"}}>
+                      <button onClick={guardar} style={{...S.btn(true),background:"linear-gradient(135deg,#6366f1,#8b5cf6)"}}>{editId?"Guardar cambios":"Crear usuario"}</button>
+                      {!u&&<button onClick={()=>{setSelId(null);setEditId(null);setForm(FORM_VACIO);}} style={S.btn(false)}>Cancelar</button>}
+                      {esAdmin&&<button onClick={async()=>{
+                        if(!window.confirm("Convierte todas las contraseñas que sigan en texto plano a formato protegido (hash). No cambia ninguna contraseña. ¿Continuar?"))return;
+                        try{const r=await apiFetch("/api/admin-usuarios",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({accion:"migrar"})});const d=await r.json();mostrarToast(r.ok?`🔒 ${d.migrados} contraseña(s) protegidas (de ${d.total} usuarios)`:"⚠ "+(d.error||r.status));}catch(e){mostrarToast("⚠ No se pudo ejecutar");}
+                      }} style={{...S.btn(false),color:"#10b981",borderColor:"#065f46"}}>🔒 Proteger contraseñas</button>}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </div>
       </div>
 
       {/* ═══ Configuración Expedición ═══ */}
