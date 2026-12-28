@@ -1704,7 +1704,12 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
             setDoc(doc(db,"envios",envio.id),{etiqImpresa:mkEtiqImpresa(envio,n,sesion,true)},{merge:true}).catch(err=>{console.error("etiqImpresa",err);alert("La etiqueta se imprimió pero no se pudo registrar la reimpresión.");});
           }} style={{...S.btnSm(false),color:"#34d399",border:"1px solid #065f46",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Reimprimir etiquetas Umpapel</button>
         </span>}
-        {e.envioTransporte&&puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirRotulosTransporte(e)} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8",padding:"3px 12px",fontSize:"0.72rem"}}>🏷 Rótulos transporte</button>}
+        {e.envioTransporte&&puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>{
+          imprimirRotulosTransporte(e);
+          // El rótulo impreso desde acá pasa a ser la etiqueta vigente del pedido (si no, Salida lo frena como "desactualizado")
+          const n=Math.max(1,e.bultos||1);
+          setDoc(doc(db,"envios",envio.id),{etiqImpresa:mkEtiqImpresa({...envio,...e},n,sesion,!!envio.etiqImpresa)},{merge:true}).catch(err=>{console.error("etiqImpresa",err);alert("El rótulo se imprimió pero no se pudo registrar.");});
+        }} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8",padding:"3px 12px",fontSize:"0.72rem"}}>🏷 Rótulos transporte</button>}
       </div>}
 
       {/* Nota interna */}
