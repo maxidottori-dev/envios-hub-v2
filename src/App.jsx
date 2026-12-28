@@ -4193,6 +4193,23 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
   const [dirsCliente,setDirsCliente]=useState([]);
   const set=(k,v)=>setF(p=>({...p,[k]:v}));
   const esML=f.origen==="ML";
+  // Envío por transporte (solo origen Manual): la logística deja el pedido en el transporte; el rótulo lleva la dirección del cliente
+  const [tipoEnvio,setTipoEnvio]=useState("estandar"); // "estandar" | "transporte"
+  const [trNombre,setTrNombre]=useState("");
+  const [trEntrega,setTrEntrega]=useState("sucursal");
+  const [trDir,setTrDir]=useState("");
+  const [trPartido,setTrPartido]=useState("");
+  const [trCp,setTrCp]=useState("");
+  const [baseTransportes,setBaseTransportes]=useState({lista:{},clientes:{}});
+  useEffect(()=>onSnapshot(doc(db,"config","transportes"),snap=>{if(snap.exists())setBaseTransportes({lista:snap.data().lista||{},clientes:snap.data().clientes||{}});},()=>{}),[]);
+  const trKey=n=>String(n||"").trim().toUpperCase().replace(/[^A-Z0-9ÑÁÉÍÓÚ]+/g,"_");
+  const elegirTransporte=(nombre)=>{
+    setTrNombre(nombre);
+    const t=baseTransportes.lista[trKey(nombre)];
+    if(t){setTrDir(t.dirDespacho||"");setTrPartido(t.partido||"");setTrCp(t.cp||"");}
+  };
+  const esTransporte=!esML&&tipoEnvio==="transporte";
+  const resetTransporte=()=>{setTipoEnvio("estandar");setTrNombre("");setTrEntrega("sucursal");setTrDir("");setTrPartido("");setTrCp("");};
 
   // Mapa de clientes con teléfono y direcciones únicas
   const clientesData=useMemo(()=>{
@@ -4260,22 +4277,43 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
     if(!f.clienteNombre.trim()){setErr("El nombre del cliente es obligatorio.");return;}
     if(!f.direccion.trim()){setErr("La dirección es obligatoria.");return;}
     if(!f.fecha){setErr("La fecha es obligatoria.");return;}
+    if(esTransporte&&(!trNombre.trim()||!trDir.trim()||!trCp.trim())){setErr("Completá transporte, dirección de despacho y CP del transporte.");return;}
     const partido=f.partido||(cpAPartido(f.cp)||f.ciudad)||"";
     const audit=mkAudit(sesion);
+    const trN=trNombre.trim().toUpperCase();
+    const envioTransporte=esTransporte?{
+      nombre:trN,entrega:trEntrega,dirDespacho:trDir.trim(),partido:trPartido.trim(),cp:trCp.trim(),
+      destino:{direccion:f.direccion.trim(),localidad:"",ciudad:f.ciudad||"",partido,cp:f.cp||"",provincia:f.provincia||""},
+    }:null;
     const data={
       ...f,id,
+      ...(esTransporte?{
+        direccion:trN+" - "+trDir.trim(),ciudad:"",localidad:trPartido.trim(),cp:trCp.trim(),provincia:"",
+        envioTransporte,
+        observaciones:[(f.observaciones||"").trim(),`Transporte ${trN} (${trEntrega==="domicilio"?"a domicilio":"a sucursal"})`].filter(Boolean).join(" · "),
+      }:{}),
       tipo:esML?"ML":"Manual",
       origen:esML?"ML":"Manual",
       linkML:esML?`https://www.mercadolibre.com.ar/ventas/${id}/detalle`:"",
-      partido,
+      partido:esTransporte?trPartido.trim():partido,
       creadoTs:new Date().toISOString(),
       ...(audit?{creadoPor:audit}:{}),
     };
     try{
       setSaving(true);
       await setDoc(doc(db,"envios",id),data);
+      // La base de transportes se alimenta sola: transporte (con su última dirección de despacho) y último transporte usado por cliente
+      if(esTransporte){
+        try{
+          const k=trKey(trNombre),ck=mkClienteKey(f.clienteNombre);
+          await setDoc(doc(db,"config","transportes"),{
+            lista:{[k]:{nombre:trN,dirDespacho:trDir.trim(),partido:trPartido.trim(),cp:trCp.trim(),ultimoUso:new Date().toISOString()}},
+            ...(ck?{clientes:{[ck]:{transporte:k,entrega:trEntrega,ts:new Date().toISOString()}}}:{})
+          },{merge:true});
+        }catch(err){console.error("No se pudo guardar la base de transportes",err);}
+      }
       // NO llamar setEnvios aquí — onSnapshot ya actualiza el estado global
-      setF(vacio);setErr("");setDirsCliente([]);
+      setF(vacio);setErr("");setDirsCliente([]);resetTransporte();
       onSuccess();
     }catch(e){
       console.error("TabManual guardar",e);
@@ -4296,9 +4334,50 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
         <div style={{marginBottom:"0.7rem"}}>
           <Lbl>Origen</Lbl>
           <div style={{display:"flex",gap:"4px"}}>
-            {["Manual","ML"].map(o=><button key={o} onClick={()=>setF(p=>({...p,origen:o,tipo:o,id:"",nroSeguimiento:""}))} style={S.btnSm(f.origen===o,"#6366f1")}>{o}</button>)}
+            {["Manual","ML"].map(o=><button key={o} onClick={()=>{if(o==="ML")resetTransporte();setF(p=>({...p,origen:o,tipo:o,id:"",nroSeguimiento:""}));}} style={S.btnSm(f.origen===o,"#6366f1")}>{o}</button>)}
           </div>
         </div>
+        {!esML&&(
+          <div style={{marginBottom:"0.7rem"}}>
+            <Lbl>Tipo de envío</Lbl>
+            <div style={{display:"flex",gap:"4px"}}>
+              <button onClick={()=>setTipoEnvio("estandar")} style={S.btnSm(tipoEnvio==="estandar","#7c3aed")}>Envío estándar</button>
+              <button onClick={()=>setTipoEnvio("transporte")} style={S.btnSm(tipoEnvio==="transporte","#38bdf8")}>Por transporte</button>
+            </div>
+          </div>
+        )}
+        {esTransporte&&(()=>{
+          const ck=mkClienteKey(f.clienteNombre);
+          const ult=ck?baseTransportes.clientes[ck]:null;
+          const tUlt=ult?baseTransportes.lista[ult.transporte]:null;
+          const inpS={...S.input,padding:"4px 8px",fontSize:"0.78rem",borderColor:"#0c4a6e"};
+          return(
+            <div style={{display:"flex",flexDirection:"column",gap:"8px",background:"#0a1a2a",border:"1px solid #0c4a6e",borderRadius:"8px",padding:"8px 10px",marginBottom:"0.9rem"}}>
+              {tUlt&&trNombre!==tUlt.nombre&&(
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"8px",background:"#0c1a40",color:"#93c5fd",borderRadius:"6px",padding:"5px 10px",fontSize:"0.74rem"}}>
+                  <span>La última vez a {f.clienteNombre} se le envió por {tUlt.nombre}, {ult.entrega==="domicilio"?"a domicilio":"a sucursal"}</span>
+                  <button onClick={()=>{elegirTransporte(tUlt.nombre);setTrEntrega(ult.entrega||"sucursal");}} style={{...S.btnSm(false,"#38bdf8"),padding:"2px 10px"}}>Usar</button>
+                </div>
+              )}
+              <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
+                <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>Transporte *</label>
+                <input list="lista-transportes-manual" value={trNombre} onChange={e=>elegirTransporte(e.target.value)} placeholder="Ej: VIA CARGO" style={{...inpS,minWidth:"150px"}}/>
+                <datalist id="lista-transportes-manual">{Object.values(baseTransportes.lista).map(t=><option key={t.nombre} value={t.nombre}/>)}</datalist>
+                <button onClick={()=>setTrEntrega("sucursal")} style={S.btnSm(trEntrega==="sucursal","#38bdf8")}>A sucursal</button>
+                <button onClick={()=>setTrEntrega("domicilio")} style={S.btnSm(trEntrega==="domicilio","#38bdf8")}>A domicilio</button>
+              </div>
+              <div style={{display:"flex",gap:"8px",flexWrap:"wrap",alignItems:"center"}}>
+                <label style={{fontSize:"0.72rem",color:"#9ca3af",whiteSpace:"nowrap"}}>Dirección de despacho *</label>
+                <input value={trDir} onChange={e=>setTrDir(e.target.value)} placeholder="Donde la logística deja el pedido" style={{...inpS,flex:2,minWidth:"180px"}}/>
+                <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>Partido</label>
+                <input value={trPartido} onChange={e=>setTrPartido(e.target.value)} placeholder="Partido/Zona" style={{...inpS,flex:1,minWidth:"100px"}}/>
+                <label style={{fontSize:"0.72rem",color:"#9ca3af"}}>CP *</label>
+                <input value={trCp} onChange={e=>setTrCp(e.target.value)} placeholder="CP" style={{...inpS,width:"64px"}}/>
+              </div>
+              <div style={{fontSize:"0.68rem",color:"#6b7280"}}>Se completa con la última dirección usada para este transporte; si la cambiás, queda guardada. La dirección de la sección "Entrega" es la del cliente (va al rótulo).</div>
+            </div>
+          );
+        })()}
         {!esML?(
           <div style={{marginBottom:"0.7rem"}}>
             <Lbl>Nro de pedido * <span style={{color:idDuplicado?"#f87171":"#374151",fontSize:"0.6rem",fontWeight:400,textTransform:"none"}}>{idDuplicado?"— ya existe":""}</span></Lbl>
@@ -4392,7 +4471,7 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
         {/* ── C: Entrega ── */}
         <SecH>Entrega</SecH>
         <div style={{marginBottom:"0.7rem"}}>
-          <Lbl>Dirección *</Lbl>
+          <Lbl>{esTransporte?"Dirección del cliente *":"Dirección *"}</Lbl>
           <textarea value={f.direccion} onChange={e=>set("direccion",e.target.value)} style={{...S.input,width:"100%",height:"52px",resize:"vertical"}} placeholder="Calle, número, piso/dpto"/>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:"0.7rem",marginBottom:"0.7rem"}}>
@@ -4414,7 +4493,7 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
         </div>
 
         <div style={{display:"flex",justifyContent:"flex-end",gap:"0.5rem"}}>
-          <button onClick={()=>{setF(vacio);setErr("");setDirsCliente([]);}} style={S.btn(false)}>Limpiar</button>
+          <button onClick={()=>{setF(vacio);setErr("");setDirsCliente([]);resetTransporte();}} style={S.btn(false)}>Limpiar</button>
           <button onClick={guardar} disabled={saving} style={{...S.btn(true),background:"linear-gradient(135deg,#6366f1,#8b5cf6)",padding:"0.5rem 1.2rem",opacity:saving?0.6:1}}>
             {saving?"Guardando...":"Guardar envio"}
           </button>
