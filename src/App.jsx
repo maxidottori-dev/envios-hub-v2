@@ -4249,7 +4249,27 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
     :[];
   const logActivas=Object.entries(lc).filter(([,v])=>v.activa).map(([k])=>k);
 
-  useEffect(()=>{const p=cpAPartido(f.cp);if(p)set("partido",p);},[f.cp]);
+  // Partido automático al cargar el CP: primero la tabla de CPs (GBA/CABA) y, si no está, el último partido usado con ese CP en otros envíos.
+  // Si el CP no se reconoce, se borra el partido que había puesto el propio autocompletado (no queda un partido viejo de otro CP).
+  const cpHist=useMemo(()=>{
+    const m={};
+    (enviosExistentes||[]).forEach(e=>{const c=String(e.cp||"").replace(/\D/g,"");if(c.length>=4&&e.partido&&!m[c])m[c]=e.partido;});
+    return m;
+  },[enviosExistentes]);
+  const partidoDeCp=cp=>{const c=String(cp||"").replace(/\D/g,"");return cpAPartido(c)||cpHist[c]||"";};
+  const autoPartidoRef=useRef("");
+  const autoTrPartidoRef=useRef("");
+  useEffect(()=>{
+    const p=partidoDeCp(f.cp);
+    if(p){autoPartidoRef.current=p;setF(x=>({...x,partido:p}));}
+    else if(autoPartidoRef.current){const a=autoPartidoRef.current;autoPartidoRef.current="";setF(x=>x.partido===a?{...x,partido:""}:x);}
+  },[f.cp]);
+  // Lo mismo para el CP del transporte
+  useEffect(()=>{
+    const p=partidoDeCp(trCp);
+    if(p){autoTrPartidoRef.current=p;setTrPartido(p);}
+    else if(autoTrPartidoRef.current){const a=autoTrPartidoRef.current;autoTrPartidoRef.current="";setTrPartido(x=>x===a?"":x);}
+  },[trCp]);
 
   // Validación de ID único — compara contra id de Firestore Y nroOrdenTN
   // (los pedidos TN tienen ID auto-generado, pero nroOrdenTN = nro de orden visible)
