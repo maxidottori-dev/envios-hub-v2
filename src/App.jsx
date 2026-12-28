@@ -6,7 +6,7 @@ import { db, auth } from "./firebase.js";
 import { signInWithCustomToken, signOut, onAuthStateChanged } from "firebase/auth";
 import qrcode from "qrcode-generator";
 import { FORMATOS_LOG_EXT, matrizParaExcel } from "./etiqLogExt.js";
-import { imprimirEtiquetasUmpapel, snapEtiqueta, cambiosEtiqueta } from "./etiquetaUmpapel.js";
+import { imprimirEtiquetasUmpapel, imprimirHtmlOculto, snapEtiqueta, cambiosEtiqueta } from "./etiquetaUmpapel.js";
 import { collection, onSnapshot, doc, getDoc, setDoc, deleteDoc, updateDoc, query, where, getDocs, addDoc, serverTimestamp, limit, orderBy, writeBatch, runTransaction } from "firebase/firestore";
 
 const VERSION = "2.1";
@@ -406,6 +406,10 @@ function cpAPartido(cp) {
   } catch(e) {}
   return "";
 }
+
+const PROVINCIAS_AR=["Capital Federal","Buenos Aires","Catamarca","Chaco","Chubut","Córdoba","Corrientes","Entre Ríos","Formosa","Jujuy","La Pampa","La Rioja","Mendoza","Misiones","Neuquén","Río Negro","Salta","San Juan","San Luis","Santa Cruz","Santa Fe","Santiago del Estero","Tierra del Fuego","Tucumán"];
+// Provincia que se deduce sola del CP: CABA (1000-1499) y los CPs de la tabla de GBA/Buenos Aires. El resto se completa con el historial o a mano.
+function provinciaDeCp(cp){const s=String(cp||"").replace(/\D/g,"");const n=parseInt(s);if(s.length>=4&&n>=1000&&n<=1499)return"Capital Federal";return CP_P[s]?"Buenos Aires":"";}
 
 // ZONA: agrupación única para toda la app (igual a Tienda Nube). Se usa en filtros, agrupados, lotes y Excel. NO define costos:
 // el costo lo calcula cada logística con sus GRUPOS DE TARIFA (config/zonas), que son independientes de esta tabla.
@@ -1537,7 +1541,45 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
           </div>
         </div>
 
-        {/* Dirección */}
+        {e.envioTransporte?(()=>{
+          // Envío por transporte: datos del transporte (dónde deja el pedido la logística) y dirección del cliente (destinatario del rótulo)
+          const t=e.envioTransporte,d=t.destino||{};
+          const upd=(pt,pd)=>setE(p=>{
+            const nt={...p.envioTransporte,...pt,destino:{...(p.envioTransporte.destino||{}),...(pd||{})}};
+            return{...p,envioTransporte:nt,direccion:String(nt.nombre||"").toUpperCase()+" - "+(nt.dirDespacho||""),localidad:nt.partido||"",partido:nt.partido||"",cp:nt.cp||""};
+          });
+          const lbl={color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"3px"};
+          const inp={...S.input,padding:"3px 8px",fontSize:"0.78rem",width:"100%"};
+          return(
+            <div style={{display:"flex",flexDirection:"column",gap:"10px"}}>
+              <div style={{background:"#0a1a2a",border:"1px solid #0c4a6e",borderRadius:"8px",padding:"8px 10px"}}>
+                <div style={{...lbl,color:"#38bdf8",marginBottom:"6px"}}>Transporte</div>
+                <div style={{display:"flex",gap:"6px",alignItems:"center",flexWrap:"wrap",marginBottom:"6px"}}>
+                  <input value={t.nombre||""} onChange={ev=>upd({nombre:ev.target.value.toUpperCase()})} placeholder="Transporte" style={{...inp,flex:1,minWidth:"140px",width:"auto"}}/>
+                  <button onClick={()=>upd({entrega:"sucursal"})} style={S.btnSm(t.entrega!=="domicilio","#38bdf8")}>A sucursal</button>
+                  <button onClick={()=>upd({entrega:"domicilio"})} style={S.btnSm(t.entrega==="domicilio","#38bdf8")}>A domicilio</button>
+                </div>
+                <div style={lbl}>Dirección de despacho</div>
+                <input value={t.dirDespacho||""} onChange={ev=>upd({dirDespacho:ev.target.value})} placeholder="Donde la logística deja el pedido" style={{...inp,marginBottom:"6px"}}/>
+                <div style={{display:"flex",gap:"6px"}}>
+                  <div style={{flex:1}}><div style={lbl}>Partido</div><input value={t.partido||""} onChange={ev=>upd({partido:ev.target.value})} style={inp}/></div>
+                  <div style={{width:"90px"}}><div style={lbl}>CP</div><input value={t.cp||""} onChange={ev=>{const v=ev.target.value;const p=cpAPartido(v);upd({cp:v,...(p?{partido:p}:{})});}} style={inp}/></div>
+                </div>
+              </div>
+              <div>
+                <div style={lbl}>Dirección del cliente (destinatario)</div>
+                <textarea value={d.direccion||""} onChange={ev=>upd({},{direccion:ev.target.value})} placeholder="Calle, número, piso/dpto" style={{...S.input,display:"block",width:"100%",height:"46px",resize:"vertical",fontSize:"0.8rem",marginBottom:"6px"}}/>
+                <div style={{display:"flex",gap:"6px",flexWrap:"wrap"}}>
+                  <div style={{flex:1,minWidth:"110px"}}><div style={lbl}>Localidad</div><input value={d.localidad||""} onChange={ev=>upd({},{localidad:ev.target.value})} style={inp}/></div>
+                  <div style={{flex:1,minWidth:"110px"}}><div style={lbl}>Ciudad</div><input value={d.ciudad||""} onChange={ev=>upd({},{ciudad:ev.target.value})} style={inp}/></div>
+                  <div style={{flex:1,minWidth:"110px"}}><div style={lbl}>Partido</div><input value={d.partido||""} onChange={ev=>upd({},{partido:ev.target.value})} style={inp}/></div>
+                  <div style={{width:"84px"}}><div style={lbl}>CP</div><input value={d.cp||""} onChange={ev=>{const v=ev.target.value;const p=cpAPartido(v),pv=provinciaDeCp(v);upd({},{cp:v,...(p?{partido:p}:{}),...(pv?{provincia:pv}:{})});}} style={inp}/></div>
+                  <div style={{flex:1,minWidth:"130px"}}><div style={lbl}>Provincia</div><input list="lista-provincias-ed" value={d.provincia||""} onChange={ev=>upd({},{provincia:ev.target.value})} style={inp}/></div>
+                </div>
+              </div>
+            </div>
+          );
+        })():(
         <div style={{marginBottom:"0"}}>
           <div style={{color:"#6b7280",fontSize:"0.62rem",fontWeight:700,textTransform:"uppercase",marginBottom:"4px"}}>Dirección</div>
           <textarea value={e.direccion||""} onChange={ev=>set("direccion",ev.target.value)} placeholder="Calle, número..." style={{...S.input,display:"block",width:"100%",height:"48px",resize:"vertical",fontSize:"0.8rem"}}/>
@@ -1545,8 +1587,12 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
             <input value={e.localidad||""} onChange={ev=>set("localidad",ev.target.value)} placeholder="Barrio/Localidad" style={{...S.input,flex:1,padding:"3px 8px",fontSize:"0.75rem"}}/>
             <input value={e.partido||""} onChange={ev=>set("partido",ev.target.value)} placeholder="Partido" style={{...S.input,flex:1,padding:"3px 8px",fontSize:"0.75rem"}}/>
             <input value={e.cp||""} onChange={ev=>set("cp",ev.target.value)} placeholder="CP" style={{...S.input,width:"70px",padding:"3px 8px",fontSize:"0.75rem"}}/>
+            <input list="lista-provincias-ed" value={e.provincia||""} onChange={ev=>set("provincia",ev.target.value)} placeholder="Provincia" style={{...S.input,flex:1,padding:"3px 8px",fontSize:"0.75rem"}}/>
           </div>
         </div>
+
+        )}
+        <datalist id="lista-provincias-ed">{PROVINCIAS_AR.map(p=><option key={p} value={p}/>)}</datalist>
       </div>
 
       {/* Datos FLEX — solo ML */}
@@ -2920,6 +2966,8 @@ function parseQrBulto(txt){const t=String(txt||"").trim();const m=t.match(/^(.+?
 // lista: bultos puntuales a imprimir (ej. [2]); si no se indica, imprime todos
 function imprimirEtiquetaUmpapel(envio,bultos,lista){
   const e=bultos?{...envio,bultos}:envio;
+  // Envío por transporte: sale el rótulo de transporte (destinatario, tipo de entrega y transporte), no la etiqueta estándar
+  if(e.envioTransporte){imprimirRotulosTransporte(e,{bultos:e.bultos,lista});return;}
   imprimirEtiquetasUmpapel(e,{qrUrl:t=>qrDataURL(t,4),zona:getZonaMLExt(e.partido,e.cp),bultos:lista});
 }
 // Registro de la impresión (cuándo, quién, cuántas y qué datos tenía la etiqueta). Si después cambia algo, Salida frena el pedido.
@@ -4252,11 +4300,18 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
   // Partido automático al cargar el CP: primero la tabla de CPs (GBA/CABA) y, si no está, el último partido usado con ese CP en otros envíos.
   // Si el CP no se reconoce, se borra el partido que había puesto el propio autocompletado (no queda un partido viejo de otro CP).
   const cpHist=useMemo(()=>{
-    const m={};
-    (enviosExistentes||[]).forEach(e=>{const c=String(e.cp||"").replace(/\D/g,"");if(c.length>=4&&e.partido&&!m[c])m[c]=e.partido;});
-    return m;
+    const m={},mp={};
+    (enviosExistentes||[]).forEach(e=>{const c=String(e.cp||"").replace(/\D/g,"");if(c.length<4)return;if(e.partido&&!m[c])m[c]=e.partido;const pv=e.provincia||e.envioTransporte?.destino?.provincia;if(pv&&!mp[c])mp[c]=pv;});
+    return {partido:m,provincia:mp};
   },[enviosExistentes]);
-  const partidoDeCp=cp=>{const c=String(cp||"").replace(/\D/g,"");return cpAPartido(c)||cpHist[c]||"";};
+  const partidoDeCp=cp=>{const c=String(cp||"").replace(/\D/g,"");return cpAPartido(c)||cpHist.partido[c]||"";};
+  const provinciaDeCpHist=cp=>{const c=String(cp||"").replace(/\D/g,"");return provinciaDeCp(c)||cpHist.provincia[c]||"";};
+  const autoProvRef=useRef("");
+  useEffect(()=>{
+    const p=provinciaDeCpHist(f.cp);
+    if(p){autoProvRef.current=p;setF(x=>({...x,provincia:p}));}
+    else if(autoProvRef.current){const a=autoProvRef.current;autoProvRef.current="";setF(x=>x.provincia===a?{...x,provincia:""}:x);}
+  },[f.cp]);
   const autoPartidoRef=useRef("");
   const autoTrPartidoRef=useRef("");
   useEffect(()=>{
@@ -4498,6 +4553,11 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
           <div><Lbl>CP</Lbl><input value={f.cp} onChange={e=>set("cp",e.target.value)} style={{...S.input,width:"100%"}} placeholder="1642"/></div>
           <div><Lbl>Ciudad</Lbl><input value={f.ciudad||""} onChange={e=>set("ciudad",e.target.value)} style={{...S.input,width:"100%"}} placeholder="ej. San Isidro"/></div>
           <div><Lbl>Partido</Lbl><input value={f.partido} onChange={e=>set("partido",e.target.value)} style={{...S.input,width:"100%",color:f.partido?"#10b981":"#6b7280"}} placeholder="auto desde CP"/></div>
+        </div>
+        <div style={{marginBottom:"0.7rem"}}>
+          <Lbl>Provincia</Lbl>
+          <input list="lista-provincias" value={f.provincia||""} onChange={e=>set("provincia",e.target.value)} style={{...S.input,width:"100%",color:f.provincia?"#10b981":"#6b7280"}} placeholder="auto desde CP (o elegí una)"/>
+          <datalist id="lista-provincias">{PROVINCIAS_AR.map(p=><option key={p} value={p}/>)}</datalist>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"0.7rem",marginBottom:"0.7rem"}}>
           <div><Lbl>Fecha *</Lbl><input type="date" value={f.fecha} onChange={e=>set("fecha",e.target.value)} style={{...S.input,width:"100%"}}/></div>
@@ -10785,10 +10845,13 @@ function imprimirEtiquetas(envio,lc){
 
 // Rótulo 102x152 mm para envíos por transporte: un rótulo por bulto. Destinatario = dirección del PEDIDO (cliente).
 // A sucursal: no se muestra calle y número, solo localidad/ciudad/provincia/CP. A domicilio: se muestra la calle.
-function imprimirRotulosTransporte(envio){
+// opts: {bultos:N (cantidad total, por defecto la del envío), lista:[2] (solo esos bultos)}. Cada rótulo lleva un QR de bulto ("41514-B2-3") para escanear en Salida.
+function imprimirRotulosTransporte(envio,opts={}){
   const t=envio.envioTransporte;
   if(!t){alert("Este envío no es de tipo transporte.");return;}
-  const bultos=Math.max(1,envio.bultos||1);
+  const bultos=Math.max(1,opts.bultos||envio.bultos||1);
+  const lista=(opts.lista&&opts.lista.length)?opts.lista:Array.from({length:bultos},(_,i)=>i+1);
+  const qrBase=String(envio.nroOrdenTN||envio.nroSeguimiento||envio.id||"");
   const esc=x=>String(x??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   const U=x=>esc(String(x||"").toUpperCase());
   const d=t.destino||{};
@@ -10797,8 +10860,8 @@ function imprimirRotulosTransporte(envio){
   const grande=lim(d.localidad)||lim(d.ciudad);
   const sub=[(lim(d.ciudad)&&lim(d.ciudad).toLowerCase()!==grande.toLowerCase())?lim(d.ciudad):"",lim(d.provincia)].filter(Boolean).join(", ");
   const nro=envio.nroOrdenTN||envio.id;
-  const css='@page{size:102mm 152mm;margin:0;}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;}.r{width:102mm;height:152mm;border:2.5mm solid #000;display:flex;flex-direction:column;page-break-after:always;overflow:hidden;}.r:last-child{page-break-after:auto;}.top{background:#000;color:#fff;display:flex;justify-content:space-between;padding:2.2mm 4mm;font-size:9pt;letter-spacing:.3mm;font-weight:700;}.dest{padding:3mm 4mm 2mm;text-align:center;border-bottom:.8mm solid #000;}.lbl{font-size:8pt;letter-spacing:.6mm;font-weight:700;}.nom{font-size:21pt;font-weight:800;line-height:1.1;margin-top:1mm;word-break:break-word;}.tel{font-size:9pt;margin-top:1mm;}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:2mm 4mm;border-bottom:.8mm solid #000;}.chip{border:.8mm solid #000;padding:.6mm 4mm;font-size:12pt;font-weight:800;letter-spacing:.5mm;}.calle{font-size:17pt;font-weight:800;margin-top:2.5mm;line-height:1.1;word-break:break-word;}.loc{font-size:24pt;font-weight:800;line-height:1.1;margin-top:2.5mm;word-break:break-word;}.prov{font-size:15pt;font-weight:700;margin-top:1.5mm;}.tr{padding:2mm 4mm;text-align:center;border-bottom:.8mm solid #000;}.trn{font-size:20pt;font-weight:800;line-height:1.1;}.bul{background:#000;color:#fff;text-align:center;padding:2mm 0 3mm;}.bn{font-size:30pt;font-weight:800;line-height:1;}';
-  const etqs=Array.from({length:bultos},(_,i)=>`
+  const css='@page{size:102mm 152mm;margin:0;}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact;}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000;}.r{width:102mm;height:152mm;border:2.5mm solid #000;display:flex;flex-direction:column;page-break-after:always;overflow:hidden;}.r:last-child{page-break-after:auto;}.top{background:#000;color:#fff;display:flex;justify-content:space-between;padding:2.2mm 4mm;font-size:9pt;letter-spacing:.3mm;font-weight:700;}.dest{padding:3mm 4mm 2mm;text-align:center;border-bottom:.8mm solid #000;}.lbl{font-size:8pt;letter-spacing:.6mm;font-weight:700;}.nom{font-size:21pt;font-weight:800;line-height:1.1;margin-top:1mm;word-break:break-word;}.tel{font-size:9pt;margin-top:1mm;}.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:2mm 4mm;border-bottom:.8mm solid #000;}.chip{border:.8mm solid #000;padding:.6mm 4mm;font-size:12pt;font-weight:800;letter-spacing:.5mm;}.calle{font-size:17pt;font-weight:800;margin-top:2.5mm;line-height:1.1;word-break:break-word;}.loc{font-size:24pt;font-weight:800;line-height:1.1;margin-top:2.5mm;word-break:break-word;}.prov{font-size:15pt;font-weight:700;margin-top:1.5mm;}.tr{padding:2mm 4mm;border-bottom:.8mm solid #000;display:flex;align-items:center;justify-content:space-between;gap:3mm;}.tr .tx{flex:1;text-align:center;}.tr img{width:21mm;height:21mm;flex:none;image-rendering:pixelated;}.trn{font-size:20pt;font-weight:800;line-height:1.1;}.bul{background:#000;color:#fff;text-align:center;padding:2mm 0 3mm;}.bn{font-size:30pt;font-weight:800;line-height:1;}';
+  const etqs=lista.map(nb=>{const i=nb-1;return`
     <div class="r">
       <div class="top"><span>UMPAPEL DISTRIBUIDORA</span><span>PEDIDO ${U(nro)}</span></div>
       <div class="dest"><div class="lbl">DESTINATARIO</div><div class="nom">${U(envio.clienteNombre)}</div>${envio.telefono?'<div class="tel">Tel: '+esc(envio.telefono)+'</div>':""}</div>
@@ -10808,13 +10871,11 @@ function imprimirRotulosTransporte(envio){
         <div class="loc">${U(grande)}</div>
         <div class="prov">${U(sub)}${d.cp?" · ("+esc(d.cp)+")":""}</div>
       </div>
-      <div class="tr"><div class="lbl">TRANSPORTE</div><div class="trn">${U(t.nombre)}</div></div>
-      <div class="bul"><div class="lbl">BULTO</div><div class="bn">${i+1} DE ${bultos}</div></div>
-    </div>`).join("");
-  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Rótulos transporte</title><style>${css}</style></head><body>${etqs}<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>`;
-  const w=window.open("","_blank");
-  if(!w){alert("Permite ventanas emergentes.");return;}
-  w.document.write(html);w.document.close();
+      <div class="tr"><div class="tx"><div class="lbl">TRANSPORTE</div><div class="trn">${U(t.nombre)}</div></div><img src="${qrDataURL(bultos>1?qrBase+"-B"+nb+"-"+bultos:qrBase,4)}" alt="QR"></div>
+      <div class="bul"><div class="lbl">BULTO</div><div class="bn">${bultos>1?nb+" DE "+bultos:"1"}</div></div>
+    </div>`;}).join("");
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Rótulos transporte</title><style>${css}</style></head><body>${etqs}</body></html>`;
+  imprimirHtmlOculto(html);
 }
 
 // Imprime sólo las etiquetas de los bultos adicionales (2..N) — se llama automáticamente en expedición
