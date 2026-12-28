@@ -395,6 +395,18 @@ function cargarXLSX() { return Promise.resolve(XLSXLib); }
 
 const CP_P = {"1601":"La Plata","1607":"San Isidro","1608":"Tigre","1609":"San Isidro","1610":"Tigre","1611":"Tigre","1612":"Malvinas Argentinas","1613":"Malvinas Argentinas","1614":"Malvinas Argentinas","1615":"Malvinas Argentinas","1616":"Malvinas Argentinas","1617":"Tigre","1618":"Tigre","1619":"Escobar","1620":"Escobar","1621":"Tigre","1622":"Escobar","1623":"Escobar","1624":"Tigre","1625":"Escobar","1626":"Escobar","1627":"Escobar","1628":"Escobar","1629":"Pilar","1630":"Pilar","1631":"Pilar","1632":"Pilar","1633":"Pilar","1634":"Pilar","1635":"Pilar","1636":"Vicente Lopez","1637":"Vicente Lopez","1638":"Vicente Lopez","1640":"San Isidro","1641":"San Isidro","1642":"San Isidro","1643":"San Isidro","1644":"San Fernando","1645":"San Fernando","1646":"San Fernando","1647":"Zarate","1648":"Tigre","1649":"San Fernando","1650":"San Martin","1651":"San Martin","1653":"San Martin","1655":"San Martin","1657":"San Martin","1659":"San Miguel","1660":"Jose C Paz","1661":"San Miguel","1662":"San Miguel","1663":"San Miguel","1664":"Pilar","1665":"Jose C Paz","1666":"Jose C Paz","1667":"Pilar","1669":"Pilar","1670":"Tigre","1671":"Tigre","1672":"San Martin","1674":"Tres de Febrero","1675":"Tres de Febrero","1676":"Tres de Febrero","1678":"Tres de Febrero","1682":"Tres de Febrero","1683":"Tres de Febrero","1684":"Moron","1685":"Moron","1686":"Hurlingham","1687":"Tres de Febrero","1688":"Hurlingham","1689":"La Matanza Norte","1692":"Tres de Febrero","1702":"Tres de Febrero","1703":"Tres de Febrero","1704":"La Matanza Norte","1706":"Moron","1707":"Moron","1708":"Moron","1712":"Moron","1713":"Ituzaingo","1714":"Ituzaingo","1715":"Ituzaingo","1716":"Merlo","1718":"Merlo","1721":"Merlo","1722":"Merlo","1723":"Merlo","1724":"Merlo","1727":"Marcos Paz","1736":"Moreno","1738":"Moreno","1740":"Moreno","1742":"Moreno","1743":"Moreno","1744":"Moreno","1745":"Moreno","1746":"Moreno","1748":"Gral. Rodriguez","1749":"Gral. Rodriguez","1751":"La Matanza Norte","1752":"La Matanza Norte","1753":"La Matanza Norte","1754":"La Matanza Norte","1755":"La Matanza Norte","1757":"La Matanza Sur","1758":"La Matanza Sur","1759":"La Matanza Sur","1761":"La Matanza Norte","1763":"La Matanza Sur","1764":"La Matanza Sur","1765":"La Matanza Sur","1766":"La Matanza Norte","1768":"La Matanza Norte","1770":"La Matanza Norte","1771":"La Matanza Norte","1772":"La Matanza Norte","1774":"La Matanza Norte","1778":"La Matanza Norte","1785":"La Matanza Norte","1786":"La Matanza Sur","1801":"Ezeiza","1802":"Ezeiza","1803":"Ezeiza","1804":"Ezeiza","1805":"Esteban Echeverria","1806":"Ezeiza","1807":"Ezeiza","1808":"Canuelas","1812":"Canuelas","1813":"Ezeiza","1814":"Canuelas","1815":"Canuelas","1816":"Canuelas","1821":"Lomas de Zamora","1822":"Lanus","1823":"Lanus","1824":"Lanus","1825":"Lanus","1826":"Lanus","1827":"Lomas de Zamora","1828":"Lomas de Zamora","1829":"Lomas de Zamora","1831":"Lomas de Zamora","1832":"Lomas de Zamora","1833":"Lomas de Zamora","1834":"Lomas de Zamora","1835":"Lomas de Zamora","1836":"Lomas de Zamora","1837":"Berazategui","1838":"Esteban Echeverria","1839":"Esteban Echeverria","1840":"Quilmes","1841":"Esteban Echeverria","1842":"Esteban Echeverria","1843":"Almirante Brown","1844":"Almirante Brown","1845":"Almirante Brown","1846":"Almirante Brown","1847":"Almirante Brown","1848":"Almirante Brown","1849":"Almirante Brown","1851":"Almirante Brown","1852":"Almirante Brown","1853":"Florencio Varela","1854":"Almirante Brown","1855":"Almirante Brown","1856":"Almirante Brown","1858":"Presidente Peron","1859":"Florencio Varela","1860":"Berazategui","1861":"Berazategui","1862":"Presidente Peron","1863":"Florencio Varela","1864":"San Vicente","1865":"San Vicente","1867":"Florencio Varela","1868":"Avellaneda","1869":"Avellaneda","1870":"Avellaneda","1871":"Avellaneda","1872":"Avellaneda","1873":"Avellaneda","1874":"Avellaneda","1875":"Avellaneda","1876":"Quilmes","1877":"Quilmes","1878":"Quilmes","1879":"Quilmes","1880":"Berazategui","1881":"Quilmes","1882":"Quilmes","1883":"Quilmes","1884":"Berazategui","1885":"Berazategui","1886":"Berazategui","1887":"Florencio Varela","1888":"Florencio Varela","1889":"Florencio Varela","1890":"Berazategui","1891":"Florencio Varela","1893":"Berazategui","1894":"La Plata","1895":"La Plata","1896":"La Plata","1897":"La Plata","1900":"La Plata","1901":"La Plata","1902":"La Plata","1903":"La Plata","1904":"La Plata","1905":"La Plata","1906":"La Plata","1907":"La Plata","1908":"La Plata","1909":"La Plata","1910":"La Plata","1912":"La Plata","1914":"La Plata","1923":"Berisso","1924":"Berisso","1925":"Ensenada","1926":"Ensenada","1927":"Ensenada","1929":"Berisso","1931":"Ensenada","1984":"San Vicente","2800":"Zarate","2801":"Zarate","2802":"Zarate","2804":"Campana","2805":"Campana","2806":"Zarate","2808":"Zarate","2812":"Campana","2814":"Ex.de la Cruz","2816":"Campana","6700":"Lujan","6701":"Lujan","6702":"Lujan","6703":"Ex.de la Cruz","6706":"Lujan","6708":"Lujan","6712":"Lujan"};
 
+// Provincia por CP (config/cp_provincias): se nutre sola con lo que se carga en envíos manuales y en el panel de edición.
+// (El partido por CP vive en config/cp_extra y se administra también desde la pestaña Localidades.)
+let CP_PROV = {};
+// Base nacional (GeoNames, src/cpAR.json): CP -> [provincia, localidad]. Se carga sola al iniciar la app.
+let CP_AR = {}, CP_AR_KEYS = [];
+function provinciaAprox(s){
+  // CP que no está exacto en la base: se toma la provincia del CP numéricamente más cercano (mismo prefijo de 2 dígitos)
+  const n=parseInt(s);if(!CP_AR_KEYS.length||!n)return"";
+  let best="",bd=1e9;
+  for(const k of CP_AR_KEYS){const d=Math.abs(k-n);if(d<bd){bd=d;best=k;}else if(k>n)break;}
+  return bd<=150&&String(best).slice(0,2)===s.slice(0,2)?CP_AR[String(best)][0]:"";
+}
 function cpAPartido(cp) {
   const s = String(cp||"").replace(/\D/g,"");
   const n = parseInt(s);
@@ -404,12 +416,27 @@ function cpAPartido(cp) {
     const extra = JSON.parse(localStorage.getItem("envhub_cp_extra") || "{}");
     if (extra[s]) return extra[s];
   } catch(e) {}
-  return "";
+  return CP_AR[s]?CP_AR[s][1]:"";
 }
 
 const PROVINCIAS_AR=["Capital Federal","Buenos Aires","Catamarca","Chaco","Chubut","Córdoba","Corrientes","Entre Ríos","Formosa","Jujuy","La Pampa","La Rioja","Mendoza","Misiones","Neuquén","Río Negro","Salta","San Juan","San Luis","Santa Cruz","Santa Fe","Santiago del Estero","Tierra del Fuego","Tucumán"];
 // Provincia que se deduce sola del CP: CABA (1000-1499) y los CPs de la tabla de GBA/Buenos Aires. El resto se completa con el historial o a mano.
-function provinciaDeCp(cp){const s=String(cp||"").replace(/\D/g,"");const n=parseInt(s);if(s.length>=4&&n>=1000&&n<=1499)return"Capital Federal";return CP_P[s]?"Buenos Aires":"";}
+function provinciaDeCp(cp){const s=String(cp||"").replace(/\D/g,"");const n=parseInt(s);if(s.length>=4&&n>=1000&&n<=1499)return"Capital Federal";if(CP_P[s])return"Buenos Aires";return CP_PROV[s]||(CP_AR[s]?CP_AR[s][0]:"")||(s.length>=4?provinciaAprox(s):"");}
+// Guarda en la base el partido y la provincia de un CP nuevo (no toca los de CABA/GBA de la tabla original)
+function aprenderCp(cp,partido,provincia){
+  const s=String(cp||"").replace(/\D/g,"");
+  const n=parseInt(s);
+  if(s.length<4||(n>=1000&&n<=1499)||(typeof CP_P_INIT!=="undefined"&&CP_P_INIT[s]))return;
+  const p=String(partido||"").trim(),pv=String(provincia||"").trim();
+  if(p&&CP_P[s]!==p){
+    CP_P[s]=p;
+    setDoc(doc(db,"config","cp_extra"),{[s]:p},{merge:true}).catch(err=>console.warn("No se pudo guardar el partido del CP",err));
+  }
+  if(pv&&CP_PROV[s]!==pv){
+    CP_PROV={...CP_PROV,[s]:pv};
+    setDoc(doc(db,"config","cp_provincias"),{[s]:pv},{merge:true}).catch(err=>console.warn("No se pudo guardar la provincia del CP",err));
+  }
+}
 
 // ZONA: agrupación única para toda la app (igual a Tienda Nube). Se usa en filtros, agrupados, lotes y Excel. NO define costos:
 // el costo lo calcula cada logística con sus GRUPOS DE TARIFA (config/zonas), que son independientes de esta tabla.
@@ -1342,6 +1369,8 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
     const reprog=!!envio.despachado&&((cambios.fecha!==undefined&&cambios.fecha!==envio.fecha)||(cambios.turno!==undefined&&cambios.turno!==envio.turno)||cambiaTrans);
     if(envio.despachado&&envio.trans&&cambiaTrans&&!esAdmin&&!puedeReasignarDespachado(sesion)){alert(MSG_DESPACHADO_BLOQ);return;}
     if(nroSegDuplicado){alert("⚠️ Ese nro. de seguimiento ya está asignado a otro envío. Cada nro. es único.");return;}
+    if(e.envioTransporte){const tt=e.envioTransporte,dd=tt.destino||{};aprenderCp(dd.cp,dd.partido,dd.provincia);aprenderCp(tt.cp,tt.partido,"");}
+    else aprenderCp(e.cp,e.partido,e.provincia);
     setGuardando(true);onSave({...envio,...cambios,
     ...(costoOverride!==(envio.importeOverride||null)?{importeOverride:costoOverride||null}:{}),
     ...(reprog?{reprogramado:true}:{}),
@@ -1586,7 +1615,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
           <div style={{display:"flex",gap:"6px",marginTop:"4px"}}>
             <input value={e.localidad||""} onChange={ev=>set("localidad",ev.target.value)} placeholder="Barrio/Localidad" style={{...S.input,flex:1,padding:"3px 8px",fontSize:"0.75rem"}}/>
             <input value={e.partido||""} onChange={ev=>set("partido",ev.target.value)} placeholder="Partido" style={{...S.input,flex:1,padding:"3px 8px",fontSize:"0.75rem"}}/>
-            <input value={e.cp||""} onChange={ev=>set("cp",ev.target.value)} placeholder="CP" style={{...S.input,width:"70px",padding:"3px 8px",fontSize:"0.75rem"}}/>
+            <input value={e.cp||""} onChange={ev=>{const v=ev.target.value;const pa=cpAPartido(v),pv=provinciaDeCp(v);setE(p=>({...p,cp:v,...(pa?{partido:pa}:{}),...(pv?{provincia:pv}:{})}));}} placeholder="CP" style={{...S.input,width:"70px",padding:"3px 8px",fontSize:"0.75rem"}}/>
             <input list="lista-provincias-ed" value={e.provincia||""} onChange={ev=>set("provincia",ev.target.value)} placeholder="Provincia" style={{...S.input,flex:1,padding:"3px 8px",fontSize:"0.75rem"}}/>
           </div>
         </div>
@@ -2297,22 +2326,28 @@ function VistaLogisticaLote({sesion}){
   const [abiertos,setAbiertos]=useState({}); // todo contraído al entrar
   const alternar=k=>setAbiertos(c=>({...c,[k]:!c[k]}));
   const fechas=useMemo(()=>Array.from({length:8},(_,i)=>{const d=new Date(hoy+"T12:00:00");d.setDate(d.getDate()+i);return d.toISOString().split("T")[0];}),[hoy]);
-  const [envios,setEnvios]=useState([]);
   const [acuses,setAcuses]=useState({});
   const [fechaSel,setFechaSel]=useState(hoy);
   const [cargando,setCargando]=useState(true);
   const [err,setErr]=useState("");
   const [guardando,setGuardando]=useState(false);
 
+  const [enviosProx,setEnviosProx]=useState([]);
+  const [enviosReprog,setEnviosReprog]=useState([]);
+  // Los reprogramados con fecha ya vencida y aún pendientes se muestran en el día de hoy de la logística asignada
   useEffect(()=>{
     const u1=onSnapshot(query(collection(db,"envios"),where("trans","==",logNombre),where("fecha","in",fechas)),
-      snap=>{setEnvios(snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>getEstado(e)!=="cancelado"));setCargando(false);setErr("");},
+      snap=>{setEnviosProx(snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>getEstado(e)!=="cancelado"));setCargando(false);setErr("");},
       e=>{console.error("logistica envios:",e);setErr("No se pudieron cargar los envíos: "+e.message);setCargando(false);});
+    const u3=onSnapshot(query(collection(db,"envios"),where("trans","==",logNombre),where("reprogramado","==",true)),
+      snap=>{setEnviosReprog(snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>getEstado(e)!=="cancelado"&&e.fecha&&e.fecha<hoy&&!despVigente(e)).map(e=>({...e,fechaOrig:e.fecha,fecha:hoy})));},
+      e=>console.error("logistica reprogramados:",e));
     const u2=onSnapshot(query(collection(db,"acuses"),where("logistica","==",logNombre)),
       snap=>{const m={};snap.docs.forEach(d=>{const x=d.data();m[x.fecha]=x;});setAcuses(m);},
       e=>console.error("acuses:",e));
-    return()=>{u1();u2();};
-  },[logNombre,fechas]);
+    return()=>{u1();u2();u3();};
+  },[logNombre,fechas,hoy]);
+  const envios=useMemo(()=>{const ids=new Set(enviosProx.map(e=>e.id));return[...enviosProx,...enviosReprog.filter(e=>!ids.has(e.id))];},[enviosProx,enviosReprog]);
 
   const enviosDe=f=>envios.filter(e=>e.fecha===f);
   const estadoDe=f=>calcAcuse(enviosDe(f),acuses[f]);
@@ -4388,6 +4423,9 @@ function TabManual({setEnvios,onSuccess,lc,enviosExistentes,sesion=null}){
         }catch(err){console.error("No se pudo guardar la base de transportes",err);}
       }
       // NO llamar setEnvios aquí — onSnapshot ya actualiza el estado global
+      // Nutre la base de CPs con lo cargado (partido y provincia del CP del cliente; partido del CP del transporte)
+      aprenderCp(f.cp,partido,f.provincia);
+      if(esTransporte)aprenderCp(trCp,trPartido,"");
       setF(vacio);setErr("");setDirsCliente([]);resetTransporte();
       onSuccess();
     }catch(e){
@@ -13205,6 +13243,8 @@ export default function App(){
     const unsubZc=onSnapshot(doc(db,"config","zonas"),snap=>{
       if(snap.exists()){setZc(snap.data());}
     });
+    import("./cpAR.json").then(m=>{CP_AR=m.default||m;CP_AR_KEYS=Object.keys(CP_AR).map(Number).sort((x,y)=>x-y);}).catch(()=>{});
+    const unsubCpv=onSnapshot(doc(db,"config","cp_provincias"),snap=>{CP_PROV=snap.exists()?snap.data():{};},()=>{});
     const unsubZa=onSnapshot(doc(db,"config","zonasApp"),snap=>{
       aplicarZonasApp(snap.exists()?snap.data().zonas:null);
       setZonasVer(v=>v+1); // fuerza el redibujado de los listados con la zona actualizada
@@ -13230,7 +13270,7 @@ export default function App(){
       Object.entries(data).forEach(([k,v])=>{CP_P[k]=v;});
       setCpExtra(data);
     });
-    return()=>{unsubLc();unsubZc();unsubCp();unsubMl();unsubZa();};
+    return()=>{unsubLc();unsubZc();unsubCp();unsubCpv();unsubMl();unsubZa();};
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[sesion?.rol,puedeSuscribir]);
 
