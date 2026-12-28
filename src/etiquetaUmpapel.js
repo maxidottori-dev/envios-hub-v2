@@ -118,13 +118,15 @@ ${efectivo ? `<div class="cob ef"><div><small>COBRAR EN EFECTIVO</small><b>${esc
 
 // ── Control de cambios posteriores a la impresión ──
 // Se guarda una "foto" de lo que se imprimió; si después cambia algo de la etiqueta, Salida frena el pedido.
-const CAMPOS_SNAP = { dir: "Dirección", ciudad: "Ciudad / partido", nom: "Destinatario", tel: "Teléfono", cp: "CP / provincia", obs: "Observaciones", cobrar: "Monto a cobrar", log: "Logística", fecha: "Fecha de salida", bultos: "Cantidad de bultos" };
+const CAMPOS_SNAP = { dir: "Dirección", ciudad: "Ciudad / partido", nom: "Destinatario", tel: "Teléfono", cp: "CP / provincia", obs: "Observaciones", cobrar: "Monto a cobrar", log: "Logística", fecha: "Fecha de salida", bultos: "Cantidad de bultos", transp: "Transporte o destino" };
 export function snapEtiqueta(e, bultos) {
   const d = datosEtiqueta(e);
   return {
     dir: String(d.dir).trim(), ciudad: d.ciudad, nom: String(d.nom).trim(), tel: d.tel, cp: d.cp,
     obs: d.obs.map(o => o.t).join(" | "), cobrar: d.cobrar, log: d.log, fecha: d.fecha,
     bultos: bultos || Math.max(1, e.bultos || 1),
+    // envío por transporte: el rótulo lleva transporte, tipo de entrega y dirección del cliente
+    transp: e.envioTransporte ? [e.envioTransporte.nombre, e.envioTransporte.entrega, e.envioTransporte.dirDespacho, e.envioTransporte.destino?.direccion, e.envioTransporte.destino?.localidad, e.envioTransporte.destino?.ciudad, e.envioTransporte.destino?.provincia, e.envioTransporte.destino?.cp].map(x => String(x || "").trim()).join("|") : "",
   };
 }
 // Devuelve la lista de campos (nombres legibles) que cambiaron respecto de la foto guardada
@@ -142,9 +144,8 @@ export function htmlEtiquetasUmpapel(envio, { qrUrl, zona = "", bultos } = {}) {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Etiqueta ${esc(d.orden)}</title><style>${CSS}</style></head><body>${lista.map(i => unaEtiqueta(d, i, n, qrUrl)).join("")}</body></html>`;
 }
 
-// Imprime sin abrir ventanas: iframe oculto -> espera fuentes e imágenes -> print()
-export function imprimirEtiquetasUmpapel(envio, opts = {}) {
-  const html = htmlEtiquetasUmpapel(envio, opts);
+// Imprime un HTML sin abrir ventanas: iframe oculto -> espera fuentes e imágenes -> print()
+export function imprimirHtmlOculto(html) {
   const fr = document.createElement("iframe");
   fr.setAttribute("aria-hidden", "true");
   fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
@@ -158,4 +159,8 @@ export function imprimirEtiquetasUmpapel(envio, opts = {}) {
     ...Array.from(w.document.images).map(im => im.complete ? Promise.resolve() : new Promise(r => { im.onload = im.onerror = r; })),
   ]);
   listo.then(() => setTimeout(imprimir, 60));
+}
+
+export function imprimirEtiquetasUmpapel(envio, opts = {}) {
+  imprimirHtmlOculto(htmlEtiquetasUmpapel(envio, opts));
 }
