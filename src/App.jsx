@@ -13243,7 +13243,7 @@ export default function App(){
     const unsubZc=onSnapshot(doc(db,"config","zonas"),snap=>{
       if(snap.exists()){setZc(snap.data());}
     });
-    import("./cpAR.json").then(m=>{CP_AR=m.default||m;CP_AR_KEYS=Object.keys(CP_AR).map(Number).sort((x,y)=>x-y);}).catch(()=>{});
+    import("./cpAR.js").then(m=>{CP_AR=m.default||m;CP_AR_KEYS=Object.keys(CP_AR).map(Number).sort((x,y)=>x-y);}).catch(()=>{});
     const unsubCpv=onSnapshot(doc(db,"config","cp_provincias"),snap=>{CP_PROV=snap.exists()?snap.data():{};},()=>{});
     const unsubZa=onSnapshot(doc(db,"config","zonasApp"),snap=>{
       aplicarZonasApp(snap.exists()?snap.data().zonas:null);
