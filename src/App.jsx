@@ -6,7 +6,7 @@ import { db, auth } from "./firebase.js";
 import { signInWithCustomToken, signOut, onAuthStateChanged } from "firebase/auth";
 import qrcode from "qrcode-generator";
 import { FORMATOS_LOG_EXT, matrizParaExcel } from "./etiqLogExt.js";
-import { imprimirEtiquetasUmpapel } from "./etiquetaUmpapel.js";
+import { imprimirEtiquetasUmpapel, snapEtiqueta, cambiosEtiqueta } from "./etiquetaUmpapel.js";
 import { collection, onSnapshot, doc, getDoc, setDoc, deleteDoc, updateDoc, query, where, getDocs, addDoc, serverTimestamp, limit, orderBy, writeBatch, runTransaction } from "firebase/firestore";
 
 const VERSION = "2.1";
@@ -1300,6 +1300,7 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
   const [e,setE]=useState({...envio});
   const baseRef=useRef({...envio}); // foto del envío al abrir el panel: sirve para saber qué tocó el usuario
   const set=(k,v)=>setE(p=>({...p,[k]:v}));
+  const [bultoReimp,setBultoReimp]=useState("todos");
   const [costoOverride,setCostoOverride]=useState(envio.importeOverride>0?envio.importeOverride:null);
   const [editandoCosto,setEditandoCosto]=useState(false);
   const [dividido,setDividido]=useState(false);
@@ -1611,7 +1612,19 @@ function PanelEdit({envio,onSave,onClose,lc,envios=[],onSaveMultiple,getImp,esAd
       {(e.bultos>0||e.origen==="Manual")&&<div style={{marginBottom:"0.65rem",display:"flex",alignItems:"center",justifyContent:"space-between"}}>
         <div style={{color:"#6b7280",fontSize:"0.72rem"}}>{e.bultos||1} bulto{(e.bultos||1)>1?"s":""}{e.trans?" — "+e.trans:""}</div>
         {puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirEtiquetas(e,lc)} style={{...S.btnSm(false),color:"#6366f1",border:"1px solid #6366f1",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Imprimir etiquetas</button>}
-        {puedeVer(sesion,"accion_imprimir")&&e.preparado&&<button onClick={()=>imprimirEtiquetaUmpapel(e)} style={{...S.btnSm(false),color:"#34d399",border:"1px solid #065f46",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Etiquetas Umpapel</button>}
+        {(sesion?.rol==="admin"||sesion?.rol==="colaborador")&&e.preparado&&(e.origen!=="ML"||(e.bultos||1)>1)&&<span style={{display:"inline-flex",alignItems:"center",gap:"4px"}}>
+          <select value={bultoReimp} onChange={ev=>setBultoReimp(ev.target.value)} style={{...S.input,width:"auto",padding:"2px 6px",fontSize:"0.72rem"}}>
+            <option value="todos">Todos los bultos</option>
+            {Array.from({length:Math.max(1,e.bultos||1)},(_,i)=><option key={i+1} value={String(i+1)}>Bulto {i+1}</option>)}
+          </select>
+          <button onClick={()=>{
+            const n=Math.max(1,envio.bultos||1);
+            const lista=bultoReimp==="todos"?undefined:[Number(bultoReimp)];
+            if(!window.confirm("¿Reimprimir "+(lista?"el bulto "+lista[0]+" de "+n:"las "+n+" etiqueta"+(n>1?"s":""))+"? Se registra la reimpresión."))return;
+            imprimirEtiquetaUmpapel(envio,null,lista);
+            setDoc(doc(db,"envios",envio.id),{etiqImpresa:mkEtiqImpresa(envio,n,sesion,true)},{merge:true}).catch(err=>{console.error("etiqImpresa",err);alert("La etiqueta se imprimió pero no se pudo registrar la reimpresión.");});
+          }} style={{...S.btnSm(false),color:"#34d399",border:"1px solid #065f46",padding:"3px 12px",fontSize:"0.72rem"}}>🖨 Reimprimir etiquetas Umpapel</button>
+        </span>}
         {e.envioTransporte&&puedeVer(sesion,"accion_imprimir")&&<button onClick={()=>imprimirRotulosTransporte(e)} style={{...S.btnSm(false),color:"#38bdf8",border:"1px solid #38bdf8",padding:"3px 12px",fontSize:"0.72rem"}}>🏷 Rótulos transporte</button>}
       </div>}
 
@@ -2896,11 +2909,22 @@ function qrDataURL(text,cell=5){
   return q.createDataURL(cell,4);
 }
 
+// QR de bulto: "41514-B2-3" = orden 41514, bulto 2 de 3. Sin sufijo (1 bulto, etiquetas viejas, ML) devuelve bulto 0.
+function parseQrBulto(txt){const t=String(txt||"").trim();const m=t.match(/^(.+?)-B(\d+)-(\d+)$/i);return m?{base:m[1],bulto:+m[2],total:+m[3]}:{base:t,bulto:0,total:0};}
+
 // Etiqueta de bulto Umpapel (vertical 102x152). bultos: cantidad a imprimir (por defecto, la del envío)
-function imprimirEtiquetaUmpapel(envio,bultos){
+// lista: bultos puntuales a imprimir (ej. [2]); si no se indica, imprime todos
+function imprimirEtiquetaUmpapel(envio,bultos,lista){
   const e=bultos?{...envio,bultos}:envio;
-  imprimirEtiquetasUmpapel(e,{qrUrl:t=>qrDataURL(t,4),zona:getZonaMLExt(e.partido,e.cp)});
+  imprimirEtiquetasUmpapel(e,{qrUrl:t=>qrDataURL(t,4),zona:getZonaMLExt(e.partido,e.cp),bultos:lista});
 }
+// Registro de la impresión (cuándo, quién, cuántas y qué datos tenía la etiqueta). Si después cambia algo, Salida frena el pedido.
+function mkEtiqImpresa(envio,bultos,sesion,reimpresion=false){
+  return{ts:new Date().toISOString(),bultos,por:sesion?(sesion.nombre||sesion.usuario||sesion.id||""):"",
+    reimpresiones:(envio.etiqImpresa?.reimpresiones||0)+(reimpresion?1:0),snap:snapEtiqueta(envio,bultos)};
+}
+// Etiqueta impresa y luego modificada: devuelve los campos que cambiaron (vacío = todo OK)
+const etiqCambios=e=>e&&e.etiqImpresa&&e.etiqImpresa.snap?cambiosEtiqueta(e.etiqImpresa.snap,e):[];
 
 function imprimirFormularioArmadoPV(caso, envioDoc, tipoLabelOverride){
   const pvId=caso.nroCaso||("PV-"+caso.id.slice(-6).toUpperCase());
@@ -7770,7 +7794,7 @@ function VistaArmador({envios,setEnvios,colectas=[],setColectas,sesion,lc,armado
   },[]);
 
   const procesarScan=useCallback((raw)=>{
-    const srch=String(raw||"").trim().replace(/^#/,"");if(!srch)return;
+    const srch=parseQrBulto(raw).base.replace(/^#/,"");if(!srch)return;
     resetGapTimer();
     setUltimo(null);
     // 1) Envíos
@@ -9017,7 +9041,14 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
 
   const ejecutarArmado=useCallback((envio,armador,bultos,controlador,esEdit=false)=>{
     const ts=new Date().toISOString();
-    setEnvios(pv=>pv.map(e=>e.id===envio.id?{...e,preparado:true,bultos,armadorId:armador.id,armadorNombre:armador.nombre,armadoTs:ts}:e));
+    // Etiquetas Umpapel: TN y manuales siempre; Flex solo si tiene más de 1 bulto.
+    // Se imprimen UNA vez al armar; al editar un armado solo se reimprime si cambió la cantidad de bultos.
+    const debeEtiq=impresionHabilitada&&(envio.origen!=="ML"||bultos>1);
+    const imprime=debeEtiq&&(!esEdit||bultos!==(envio.bultos||1));
+    let etiq;                       // undefined = no se toca el registro
+    if(imprime)etiq=mkEtiqImpresa(envio,bultos,sesion,esEdit);
+    else if(esEdit&&!debeEtiq&&envio.etiqImpresa)etiq=null; // ya no lleva etiqueta
+    setEnvios(pv=>pv.map(e=>e.id===envio.id?{...e,preparado:true,bultos,armadorId:armador.id,armadorNombre:armador.nombre,armadoTs:ts,...(etiq!==undefined?{etiqImpresa:etiq}:{})}:e));
     setUltimoArmador(armador);
     const msg=(esEdit?"✏️ Editado: ":"✓ ")+armador.nombre+(bultos>1?" · "+bultos+" bultos":"")+(controlador?" — ctrl: "+controlador.nombre:"");
     setResultado({ok:true,envio,bultos,msg});
@@ -9044,10 +9075,10 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
       armadorId:armador.id,armadorNombre:armador.nombre,
       armadoTs:ts,
       controladorId:controlador?.id||"",controladorNombre:controlador?.nombre||"",
+      ...(etiq!==undefined?{etiqImpresa:etiq}:{}),
     },{merge:true}).catch(err=>{console.error("Error persistiendo preparado:",err);alert("⚠️ El armado se registró pero no se pudo actualizar el estado del envío. Anotá el pedido y avisá al administrador.");});
-    // Etiquetas Umpapel: TN y manuales siempre; Flex solo si tiene más de 1 bulto. No se imprime al editar un armado.
-    if(!esEdit&&impresionHabilitada&&(envio.origen!=="ML"||bultos>1))imprimirEtiquetaUmpapel(envio,bultos);
-  },[setEnvios,lc,impresionHabilitada,showOverlay]);
+    if(imprime)imprimirEtiquetaUmpapel(envio,bultos);
+  },[setEnvios,lc,impresionHabilitada,showOverlay,sesion]);
 
   // ── Lógica de confirmación para colectas ML (circuito separado de envios) ──
   const ejecutarArmadoColecta=useCallback((colecta,armador,controlador)=>{
@@ -9119,7 +9150,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
 
   // ── Scan handler con scoring ──────────────────────────────────────
   const procesarScan=useCallback((nro)=>{
-    const srch=nro.trim().replace(/^#/,"");if(!srch)return;
+    const srch=parseQrBulto(nro).base.replace(/^#/,"");if(!srch)return;
     setResultado(null);
     const nums=srch.replace(/\D/g,"");
     // Envío cancelado: no se arma
@@ -9277,6 +9308,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
     const item=scanPendiente;
     const bultos=bultosSel;
     const esEdit=modoEdicion;
+    if(!item._isColecta&&!window.confirm("¿Confirmás que son "+bultos+" bulto"+(bultos!==1?"s":"")+"?"+(impresionHabilitada&&(item.origen!=="ML"||bultos>1)?"\n\nSe van a imprimir "+(esEdit&&bultos===(item.bultos||1)?"0 etiquetas (no cambió la cantidad)":bultos+" etiqueta"+(bultos!==1?"s":""))+".":"")))return;
     const ctrl=controladorSel||null;
     setScanPendiente(null);setModoEdicion(false);
     if(item._isColecta){
@@ -9286,7 +9318,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
     } else {
       ejecutarArmado(item,armador,bultos,ctrl,esEdit);
     }
-  },[scanPendiente,bultosSel,modoEdicion,controladorSel,ejecutarArmado,ejecutarArmadoColecta,ejecutarArmadoOtro]);
+  },[scanPendiente,bultosSel,modoEdicion,controladorSel,ejecutarArmado,ejecutarArmadoColecta,ejecutarArmadoOtro,impresionHabilitada]);
 
   useEffect(()=>{if(inputRef.current)inputRef.current.focus();},[]);
 
@@ -9749,7 +9781,6 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                   fontSize:"0.82rem",fontWeight:700,display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:"8px"}}>
                   <div>{resultado.msg}{resultado.envio&&<div style={{fontWeight:400,color:"#9ca3af",marginTop:"2px",fontSize:"0.75rem"}}>{resultado.envio.direccion}{resultado.envio.trans&&<span style={{color:lc[resultado.envio.trans]?.color||"#6b7280",fontWeight:700}}> · {resultado.envio.trans}</span>}{resultado.bultos>1&&<span style={{color:"#f59e0b",fontWeight:700}}> · {resultado.bultos} bultos</span>}</div>}</div>
                   {resultado.ok!==true&&<span style={{opacity:0.5,fontSize:"0.75rem",flexShrink:0}}>✕</span>}
-                  {resultado.ok===true&&resultado.envio&&!resultado.envio._isColecta&&resultado.envio.origen&&<button onClick={ev=>{ev.stopPropagation();imprimirEtiquetaUmpapel(resultado.envio,resultado.bultos);}} style={{flexShrink:0,background:"#0f1420",border:"1px solid #065f46",color:"#34d399",borderRadius:"6px",padding:"3px 9px",fontSize:"0.72rem",fontWeight:700,cursor:"pointer"}}>🖨 Reimprimir</button>}
                 </div>
               )}
             </div>
@@ -9848,7 +9879,6 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                               transition:"all .15s"}}>
                             {e.preparado?"✏️":"📦"}
                           </button>
-                          {e.preparado&&(!esFlex||(e.bultos||1)>1)&&<button onClick={()=>imprimirEtiquetaUmpapel(e)} title="Reimprimir etiquetas" style={{flexShrink:0,width:"34px",height:"34px",borderRadius:"8px",display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:"0.95rem",background:"#0f1420",border:"1px solid #065f46",color:"#34d399"}}>🖨</button>}
                         </div>
                       </div>
                     );
@@ -11440,6 +11470,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
   const [qrInput,setQrInput]=useState("");
   const [resultado,setResultado]=useState(null);    // {ok,msg,envio}
   const [overlayError,setOverlayError]=useState(null); // {msg} → overlay rojo de pantalla completa
+  const [bultosEsc,setBultosEsc]=useState({}); // {envioId:[bultos ya escaneados]} para pedidos multi-bulto con QR por bulto
   const [confirmBultos,setConfirmBultos]=useState(null); // envio con >1 bulto pendiente de confirmación
   const [sesionIds,setSesionIds]=useState([]);       // IDs despachados en esta sesión (en orden)
   const [camara,setCamara]=useState(false);
@@ -11532,12 +11563,18 @@ function TabSalida({envios,setEnvios,lc,sesion}){
   // La sesión solo se cierra manualmente (sin timer de inactividad)
   const liberarLogistica=useCallback(()=>{
     localStorage.removeItem("salida_sesion_activa");
-    setLogSel(null);setTurnoSel([]);setLogPreSel(null);setSesionIds([]);setResultado(null);setQrInput("");setSelSalida(new Set());setModalCierre(false);setFirmaData(null);setNotasPendientes({});
+    setLogSel(null);setTurnoSel([]);setLogPreSel(null);setSesionIds([]);setBultosEsc({});setResultado(null);setQrInput("");setSelSalida(new Set());setModalCierre(false);setFirmaData(null);setNotasPendientes({});
   },[]);
 
   // Agregar envíos seleccionados a la sesión manualmente (sin escanear) — cualquier usuario, solo NO Flex (los Flex se escanean sí o sí); el admin puede incluir también Flex
   const despacharSeleccionados=useCallback(()=>{
-    const idsOk=[...selSalida].filter(id=>{const x=envios.find(v=>v.id===id);return x&&(esAdmin||x.origen!=="ML");});
+    const idsSel=[...selSalida].filter(id=>{const x=envios.find(v=>v.id===id);return x&&(esAdmin||x.origen!=="ML");});
+    const bloq=idsSel.map(id=>envios.find(v=>v.id===id)).filter(x=>etiqCambios(x).length);
+    if(bloq.length){
+      beepError();
+      alert("⚠ No se despacharon "+bloq.length+" pedido"+(bloq.length>1?"s":"")+" porque se modificó algo después de imprimir la etiqueta:\n\n"+bloq.map(x=>"• "+(x.nroOrdenTN?"#"+x.nroOrdenTN+" ":"")+dirCorta(x.direccion)+" → "+etiqCambios(x).join(", ")).join("\n")+"\n\nReimprimí la etiqueta desde Envíos (admin o colaborador).");
+    }
+    const idsOk=idsSel.filter(id=>!bloq.some(x=>x.id===id));
     if(!idsOk.length)return;
     setSesionIds(prev=>[...idsOk.filter(id=>!prev.includes(id)),...prev]);
     setSelSalida(new Set());
@@ -11571,7 +11608,8 @@ function TabSalida({envios,setEnvios,lc,sesion}){
 
   // ── Procesar scan ─────────────────────────────────────────────────
   const procesarScan=useCallback((raw)=>{
-    const srch=raw.trim();
+    const pq=parseQrBulto(raw);
+    const srch=pq.base;
     if(!srch)return;
     setQrInput("");
     if(!logSel||!turnoSel.length){beepError();return;}
@@ -11654,6 +11692,21 @@ function TabSalida({envios,setEnvios,lc,sesion}){
       return;
     }
 
+    // Etiqueta impresa y luego modificada → bloqueo (hay que reimprimir desde Envíos)
+    const camb=etiqCambios(best);
+    if(camb.length){
+      beepError();
+      setOverlayError({
+        titulo:"ETIQUETA DESACTUALIZADA",
+        detalle:`Después de imprimir la etiqueta se modificó: ${camb.join(", ")}. No puede salir a recorrido. Pedí a un administrador o colaborador que reimprima la etiqueta desde Envíos.`,
+        envio:best,
+        trans:best.trans,
+        color:"#ef4444",
+      });
+      if(inputRef.current)inputRef.current.blur();
+      return;
+    }
+
     // Ya despachado en esta sesión
     if(sesionIds.includes(best.id)){
       beepYaDespachado();
@@ -11663,7 +11716,34 @@ function TabSalida({envios,setEnvios,lc,sesion}){
       return;
     }
 
-    // Multi-bulto: pedir confirmación antes de despachar
+    // Multi-bulto con QR de bulto: se escanea cada bulto; el pedido sale cuando están todos
+    if((best.bultos||1)>1&&pq.bulto>0){
+      const tot=best.bultos||1;
+      if(pq.total!==tot){
+        beepError();
+        setOverlayError({titulo:"BULTOS NO COINCIDEN",detalle:`Esta etiqueta es de un pedido de ${pq.total} bultos, pero el pedido tiene ${tot} cargados. Revisalo en Expedición.`,envio:best,trans:best.trans,color:"#ef4444"});
+        if(inputRef.current)inputRef.current.blur();
+        return;
+      }
+      const ya=bultosEsc[best.id]||[];
+      if(ya.includes(pq.bulto)){
+        beepYaDespachado();
+        setResultado({ok:false,msg:`Bulto ${pq.bulto}/${tot} ya escaneado — faltan ${tot-ya.length}`});
+        setTimeout(()=>setResultado(null),4000);
+        return;
+      }
+      const nuevos=[...ya,pq.bulto];
+      if(nuevos.length<tot){
+        setBultosEsc(p=>({...p,[best.id]:nuevos}));
+        scanLockRef.current=Date.now()-900; // permite escanear el siguiente bulto enseguida
+        beepOK();
+        setResultado({ok:true,envio:best,msg:`📦 Bulto ${pq.bulto}/${tot} escaneado · faltan ${tot-nuevos.length}`});
+        setTimeout(()=>setResultado(null),5000);
+        return;
+      }
+      setBultosEsc(p=>{const n={...p};delete n[best.id];return n;}); // completo: sigue al despacho
+    }else
+    // Multi-bulto sin QR de bulto (etiqueta vieja o carga manual): pedir confirmación antes de despachar
     if((best.bultos||1)>1){
       beepOK();
       setConfirmBultos(best);
@@ -11678,7 +11758,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
     setQrInput("");
     setResultado({ok:true,envio:best,msg:"✓ Despachado: "+(best.nroOrdenTN?"#"+best.nroOrdenTN+" — ":"")+best.direccion});
     setTimeout(()=>setResultado(null),5000);
-  },[envios,logSel,turnoSel,fecha,sesionIds,sesion,lc,setEnvios]);
+  },[envios,logSel,turnoSel,fecha,sesionIds,sesion,lc,setEnvios,bultosEsc]);
 
   // Escaneo QR via cámara — modo continuo: la cámara queda abierta entre scans.
   // Cooldown de 2s para evitar re-procesar el mismo código seguido.
@@ -12707,6 +12787,8 @@ function TabSalida({envios,setEnvios,lc,sesion}){
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{display:"flex",alignItems:"center",gap:"5px",flexWrap:"wrap"}}>
                         {e.reprogramado&&<span style={{background:"#1c1500",color:"#fbbf24",border:"1px solid #78350f",padding:"1px 5px",borderRadius:"4px",fontSize:"0.6rem",fontWeight:700,flexShrink:0}}>⟳ Reprog.</span>}
+                        {(bultosEsc[e.id]||[]).length>0&&<span style={{background:"#0c1a2e",color:"#38bdf8",border:"1px solid #0c4a6e",padding:"1px 6px",borderRadius:"4px",fontSize:"0.62rem",fontWeight:700,flexShrink:0}}>📦 {(bultosEsc[e.id]||[]).length}/{e.bultos||1} bultos</span>}
+                        {etiqCambios(e).length>0&&<span title={"Cambió: "+etiqCambios(e).join(", ")} style={{background:"#2a0a0a",color:"#f87171",border:"1px solid #7f1d1d",padding:"1px 5px",borderRadius:"4px",fontSize:"0.6rem",fontWeight:700,flexShrink:0}}>⚠ Etiqueta desactualizada</span>}
                         {(()=>{
                           const t=e.pvCasoId?{l:"Post venta",bg:"#1e1b4b",c:"#a5b4fc",b:"#4338ca"}
                             :e.origen==="ML"?{l:"Flex",bg:"#0d1c04",c:"#84cc16",b:"#3f6212"}

@@ -103,17 +103,35 @@ function unaEtiqueta(d, i, n, qrUrl) {
   const logSize = ajuste(d.log, 17, 10, 12);
   return `<div class="l">
 <div class="hd"><div class="brand"><img src="${LOGO}" alt=""><div class="n"><b>UmPapeL</b><i>Distribuidora</i></div></div>
-<div class="bul"><small>BULTO</small><b>${i}/${n}</b></div></div>
+<div class="bul"><small>BULTO</small><b>${n > 1 ? i + "/" + n : "1"}</b></div></div>
 <div class="or"><div><small>ORDEN</small><div class="num" style="font-size:${ordSize}pt">${d.orden ? (/^\d+$/.test(d.orden) && d.orden.length < 8 ? "#" : "") + esc(d.orden) : ""}</div></div>
 <div class="z">${d.zona ? "<small>ZONA</small>" + UP(d.zona) : ""}</div></div>
 <div class="r2"><div class="bx k"><small>LOGÍSTICA</small><span style="font-size:${logSize}pt">${UP(d.log)}</span></div>
 <div class="bx o"><small>FECHA DE SALIDA</small><span style="font-size:17pt">${esc(d.fecha)}</span></div></div>
 <div class="dirbox"><small>DIRECCIÓN DE ENTREGA</small><div class="d">${UP(d.dir)}</div><div class="c" style="font-size:${citySize}pt">${UP(d.ciudad)}</div></div>
 <div class="body"><div class="dest"><small class="sm">DESTINATARIO</small><div class="nom" style="font-size:${nomSize}pt">${UP(d.nom)}</div><div class="cp">${esc(d.cp)}</div><div class="tel">Tel ${esc(d.tel)}</div></div>
-<div class="qr"><img src="${qrUrl(d.qr)}" alt="QR"></div></div>
+<div class="qr"><img src="${qrUrl(n > 1 ? `${d.qr}-B${i}-${n}` : d.qr)}" alt="QR"></div></div>
 <div class="obs">${d.obs.map(o => o.b ? `<b>${esc(o.t)}</b><br>` : esc(o.t) + "<br>").join("")}</div>
-<div class="cob ${efectivo ? "ef" : "pg"}"><div><small>${efectivo ? "COBRAR EN EFECTIVO" : "PAGO"}</small><b>${efectivo ? esc(d.cobrar) : "PAGADO"}</b></div><em>${efectivo ? "NO DEJAR<br>SIN COBRAR" : "NO COBRAR"}</em></div>
+${efectivo ? `<div class="cob ef"><div><small>COBRAR EN EFECTIVO</small><b>${esc(d.cobrar)}</b></div><em>NO DEJAR<br>SIN COBRAR</em></div>` : ""}
 </div>`;
+}
+
+// ── Control de cambios posteriores a la impresión ──
+// Se guarda una "foto" de lo que se imprimió; si después cambia algo de la etiqueta, Salida frena el pedido.
+const CAMPOS_SNAP = { dir: "Dirección", ciudad: "Ciudad / partido", nom: "Destinatario", tel: "Teléfono", cp: "CP / provincia", obs: "Observaciones", cobrar: "Monto a cobrar", log: "Logística", fecha: "Fecha de salida", bultos: "Cantidad de bultos" };
+export function snapEtiqueta(e, bultos) {
+  const d = datosEtiqueta(e);
+  return {
+    dir: String(d.dir).trim(), ciudad: d.ciudad, nom: String(d.nom).trim(), tel: d.tel, cp: d.cp,
+    obs: d.obs.map(o => o.t).join(" | "), cobrar: d.cobrar, log: d.log, fecha: d.fecha,
+    bultos: bultos || Math.max(1, e.bultos || 1),
+  };
+}
+// Devuelve la lista de campos (nombres legibles) que cambiaron respecto de la foto guardada
+export function cambiosEtiqueta(snap, e) {
+  if (!snap) return [];
+  const ahora = snapEtiqueta(e, Math.max(1, e.bultos || 1));
+  return Object.keys(CAMPOS_SNAP).filter(k => String(snap[k] ?? "") !== String(ahora[k] ?? "")).map(k => CAMPOS_SNAP[k]);
 }
 
 // envio: documento del envío (con .bultos). opts: { qrUrl(texto)->dataURL, zona, bultos:[1,2..] (opcional) }
