@@ -2337,24 +2337,17 @@ function VistaLogisticaLote({sesion}){
   const [err,setErr]=useState("");
   const [guardando,setGuardando]=useState(false);
 
-  // Reprogramados vencidos: solo los de los últimos 3 días (los más viejos son casos cerrados que no deben reaparecer)
-  const desdeReprog=useMemo(()=>{const d=new Date(hoy+"T12:00:00");d.setDate(d.getDate()-3);return d.toISOString().split("T")[0];},[hoy]);
   const [enviosProx,setEnviosProx]=useState([]);
-  const [enviosReprog,setEnviosReprog]=useState([]);
-  // Los reprogramados con fecha ya vencida y aún pendientes se muestran en el día de hoy de la logística asignada
   useEffect(()=>{
     const u1=onSnapshot(query(collection(db,"envios"),where("trans","==",logNombre),where("fecha","in",fechas)),
       snap=>{setEnviosProx(snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>getEstado(e)!=="cancelado"));setCargando(false);setErr("");},
       e=>{console.error("logistica envios:",e);setErr("No se pudieron cargar los envíos: "+e.message);setCargando(false);});
-    const u3=onSnapshot(query(collection(db,"envios"),where("trans","==",logNombre),where("reprogramado","==",true)),
-      snap=>{setEnviosReprog(snap.docs.map(d=>({...d.data(),id:d.id})).filter(e=>getEstado(e)!=="cancelado"&&!e.entregado&&e.estadoEntrega!=="entregado"&&e.fecha&&e.fecha<hoy&&e.fecha>=desdeReprog&&!despVigente(e)).map(e=>({...e,fechaOrig:e.fecha,fecha:hoy})));},
-      e=>console.error("logistica reprogramados:",e));
     const u2=onSnapshot(query(collection(db,"acuses"),where("logistica","==",logNombre)),
       snap=>{const m={};snap.docs.forEach(d=>{const x=d.data();m[x.fecha]=x;});setAcuses(m);},
       e=>console.error("acuses:",e));
-    return()=>{u1();u2();u3();};
-  },[logNombre,fechas,hoy,desdeReprog]);
-  const envios=useMemo(()=>{const ids=new Set(enviosProx.map(e=>e.id));return[...enviosProx,...enviosReprog.filter(e=>!ids.has(e.id))];},[enviosProx,enviosReprog]);
+    return()=>{u1();u2();};
+  },[logNombre,fechas]);
+  const envios=enviosProx;
 
   const enviosDe=f=>envios.filter(e=>e.fecha===f);
   const estadoDe=f=>calcAcuse(enviosDe(f),acuses[f]);
