@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
+import AlertasArmado from "./AlertasArmado.jsx";
 import * as XLSXLib from "xlsx";
 import jsQR from "jsqr";
 import { jsPDF } from "jspdf";
@@ -8806,7 +8807,7 @@ function TabClientes({envios,lc,pagosCC=[],facturaClientes={},setFacturaCliente=
   );
 }
 
-function TabTablero({envios,lc,zc,pagosCC=[]}){
+function TabTablero({envios,lc,zc,pagosCC=[],cargando=false}){
   const hoy=fechaHoy();
   const [ccOpen,setCcOpen]=useState(false);
   const [cobOpen,setCobOpen]=useState(false);
@@ -8900,6 +8901,8 @@ function TabTablero({envios,lc,zc,pagosCC=[]}){
     <div style={{display:"flex",flexDirection:"column",gap:"16px",paddingBottom:"40px"}}>
       {/* Fecha */}
       <div style={{color:"#4b5563",fontSize:"0.72rem"}}>{new Date().toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})}</div>
+
+      <AlertasArmado envios={envios} cargando={cargando}/>
 
       {/* 1. RESUMEN */}
       <div>
@@ -13997,7 +14000,7 @@ export default function App(){
       <ScrollTop/>
       <div style={{padding:"0.85rem 1rem",maxWidth:"1400px",margin:"0 auto"}}>
         {error&&<div style={{...S.card,padding:"0.65rem 1rem",marginBottom:"0.8rem",background:"#1c0a0a",border:"1px solid #7f1d1d",color:"#fca5a5",fontSize:"0.8rem"}}>{error}</div>}
-        {tab==="tablero" &&<TabTablero envios={envios} lc={lc} zc={zc} pagosCC={pagosCC}/>}
+        {tab==="tablero" &&<TabTablero envios={envios} lc={lc} zc={zc} pagosCC={pagosCC} cargando={syncLoading}/>}
         {tab==="envios"  &&<TabEnvios   envios={envios.filter(e=>e.origen!=="ML")} setEnvios={setEnvios} zc={zc} lc={lc} onReasignar={reasignarSel} esAdmin={esAdmin} sesion={sesion} facturaClientes={facturaClientes} mlTarifas={mlTarifas}/>}
         {tab==="flex"    &&<TabEnvios   envios={envios.filter(e=>e.origen==="ML")}  setEnvios={setEnvios} zc={zc} lc={lc} onReasignar={reasignarSel} esAdmin={esAdmin} sesion={sesion} mostrarResumenFlex={true} facturaClientes={facturaClientes} mlTarifas={mlTarifas}/>}
         {tab==="imprimir"&&<TabImprimir envios={envios} setEnvios={setEnvios} zc={zc} lc={lc}/>}

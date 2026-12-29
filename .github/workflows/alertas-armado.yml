@@ -1,0 +1,26 @@
+name: Alertas preventivas de armado
+on:
+  schedule:
+    - cron: '*/10 10-20 * * 1-6'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: monitor-armado
+  cancel-in-progress: false
+jobs:
+  revisar:
+    if: vars.HUB_ALERTAS_ACTIVAS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Consultar monitor protegido
+        env:
+          HUB_ALERTAS_TOKEN: ${{ secrets.HUB_ALERTAS_TOKEN }}
+        run: |
+          test -n "$HUB_ALERTAS_TOKEN"
+          curl --silent --show-error --fail --max-time 60 --output /dev/null \
+            -X POST 'https://envios-hub-v2.vercel.app/api/sync-pagos-pendientes' \
+            -H "Authorization: Bearer $HUB_ALERTAS_TOKEN" \
+            -H 'Content-Type: application/json' \
+            --data '{"modo":"alertas-armado"}'
