@@ -11867,7 +11867,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
   const sesionSet=new Set(sesionIds);
   const despachados=sesionIds.map(id=>enviosMap.get(id)).filter(Boolean);
   // Excluir los ya despachados en Firestore (de sesiones anteriores) a menos que estén en la sesión actual
-  const lotePend=pedidosLog.filter(e=>!sesionSet.has(e.id)&&!e.despachado);
+  const lotePend=pedidosLog.filter(e=>!sesionSet.has(e.id)&&!despVigente(e)); // un reprogramado con despacho anterior a su fecha nueva vuelve a estar pendiente
   // Total = pendientes actuales + lo que se despachó en esta sesión (ignora sesiones anteriores)
   const totalLog=lotePend.length+despachados.length;
   const pct=totalLog>0?Math.round(despachados.length/totalLog*100):0;
@@ -12486,10 +12486,10 @@ function TabSalida({envios,setEnvios,lc,sesion}){
               const lci=lc[l]||{};
               const pedL=envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f===fecha&&e.trans===l&&getEstado(e)==="asignado"&&e.estado!=="cancelado";});
               const prepL=pedL.filter(e=>e.preparado).length;
-              const despL=pedL.filter(e=>e.despachado).length;
+              const despL=pedL.filter(e=>despVigente(e)).length;
               // Pendientes sin despachar: hoy y días anteriores
-              const pendHoy=pedL.filter(e=>!e.despachado).length;
-              const pendAnt=envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f<fecha&&e.trans===l&&getEstado(e)==="asignado"&&e.estado!=="cancelado"&&!e.despachado;}).length;
+              const pendHoy=pedL.filter(e=>!despVigente(e)).length;
+              const pendAnt=envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f<fecha&&e.trans===l&&getEstado(e)==="asignado"&&e.estado!=="cancelado"&&!despVigente(e);}).length;
               const hasPend=pendHoy>0||pendAnt>0;
               return(
                 <button key={l} onClick={()=>setLogPreSel(l)}
@@ -12524,7 +12524,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
   if(!logSel&&logPreSel){
     const lciPre=lc[logPreSel]||{};
     const pedPre=envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f===fecha&&e.trans===logPreSel&&getEstado(e)==="asignado"&&e.estado!=="cancelado";});
-    const pedPendientes=envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f!==fecha&&e.trans===logPreSel&&getEstado(e)==="asignado"&&e.estado!=="cancelado"&&!e.despachado;});
+    const pedPendientes=envios.filter(e=>{const f=e.fecha||e.fechaVenta||"";return f!==fecha&&e.trans===logPreSel&&getEstado(e)==="asignado"&&e.estado!=="cancelado"&&!despVigente(e);});
     const toggleTurno=(t)=>setTurnoSel(prev=>prev.includes(t)?prev.filter(x=>x!==t):[...prev,t]);
     return(
       <div style={{maxWidth:"600px",margin:"0 auto",padding:"1rem 0"}}>
@@ -12546,7 +12546,7 @@ function TabSalida({envios,setEnvios,lc,sesion}){
               const tc=TURNO_C[t]||{c:"#8b5cf6",bg:"#1a1f2e"};
               const sel=turnoSel.includes(t);
               const pedT=pedPre.filter(e=>!e.turno||e.turno===t);
-              const pendT=pedT.filter(e=>!e.despachado).length;
+              const pendT=pedT.filter(e=>!despVigente(e)).length;
               const despT=pedT.length-pendT;
               return(
                 <button key={t} onClick={()=>toggleTurno(t)}

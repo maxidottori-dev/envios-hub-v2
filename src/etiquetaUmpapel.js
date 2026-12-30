@@ -118,7 +118,8 @@ ${efectivo ? `<div class="cob ef"><div><small>COBRAR EN EFECTIVO</small><b>${esc
 
 // ── Control de cambios posteriores a la impresión ──
 // Se guarda una "foto" de lo que se imprimió; si después cambia algo de la etiqueta, Salida frena el pedido.
-const CAMPOS_SNAP = { dir: "Dirección", ciudad: "Ciudad / partido", nom: "Destinatario", tel: "Teléfono", cp: "CP / provincia", obs: "Observaciones", cobrar: "Monto a cobrar", log: "Logística", fecha: "Fecha de salida", bultos: "Cantidad de bultos", transp: "Transporte o destino" };
+// Solo estos datos obligan a reimprimir (cambia el destino físico o la cantidad de bultos). Destinatario, teléfono, observaciones, cobro, logística, fecha y transporte NO.
+const CAMPOS_SNAP = { dir: "Dirección", ciudad: "Ciudad / partido", cp: "CP / provincia", bultos: "Cantidad de bultos" };
 export function snapEtiqueta(e, bultos) {
   const d = datosEtiqueta(e);
   return {
