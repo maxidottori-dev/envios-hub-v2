@@ -7308,11 +7308,12 @@ function PantallaAsignacionTN({borrador,envios:enviosFresh=[],onConfirmar,onCanc
 // TAB USUARIOS — solo admin
 // ════════════════════════════════════════════════════════════════════
 // ¿Se imprime automáticamente la etiqueta de este pedido al armarlo? Llave general + casilla por logística y tipo (Flex / No Flex).
-// Sin configuración para esa logística: No Flex sí, Flex no.
+// Sin configuración para esa logística: No Flex sí, Flex no. Flex imprime SOLO si tiene más de 1 bulto (con 1 bulto alcanza la etiqueta de ML).
 const SIN_LOG_KEY="__sin_logistica__";
-function debeImprimirEtiquetaAuto(cfg,envio){
+function debeImprimirEtiquetaAuto(cfg,envio,bultos){
   if(!cfg||!cfg.impresionHabilitada)return false;
   const esFlex=envio.origen==="ML";
+  if(esFlex&&!((bultos??envio.bultos??1)>1))return false;
   const r=(cfg.impresionPorLog||{})[envio.trans||SIN_LOG_KEY];
   if(r)return esFlex?!!r.flex:!!r.noFlex;
   return !esFlex;
@@ -7680,14 +7681,14 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},cfgEstad
             return<div style={{marginBottom:"1.25rem",padding:"0.85rem 1rem",background:"#12172a",borderRadius:"10px",border:"1px solid #252d40"}}>
               <div style={{fontSize:"0.65rem",color:"#6b7280",fontWeight:700,textTransform:"uppercase",marginBottom:"8px"}}>Qué etiquetas se imprimen solas, por logística</div>
               <table style={{width:"100%",borderCollapse:"collapse",fontSize:"0.8rem",color:"#cbd5e1"}}>
-                <thead><tr style={{color:"#94a3b8",textAlign:"left"}}><th style={{padding:"4px 6px"}}>Logística</th><th style={{padding:"4px 6px",textAlign:"center"}}>Tienda Nube / manuales</th><th style={{padding:"4px 6px",textAlign:"center"}}>Flex</th></tr></thead>
+                <thead><tr style={{color:"#94a3b8",textAlign:"left"}}><th style={{padding:"4px 6px"}}>Logística</th><th style={{padding:"4px 6px",textAlign:"center"}}>Tienda Nube / manuales</th><th style={{padding:"4px 6px",textAlign:"center"}}>Flex (solo +1 bulto)</th></tr></thead>
                 <tbody>{filas.map(k=><tr key={k} style={{borderTop:"1px solid #252d40"}}>
                   <td style={{padding:"6px"}}>{k===SIN_LOG_KEY?<i style={{color:"#94a3b8"}}>Sin logística asignada</i>:k}</td>
                   <td style={{padding:"6px"}}><Chk on={valor(k,"noFlex")} onClick={()=>cambiar(k,"noFlex")}/></td>
                   <td style={{padding:"6px"}}><Chk on={valor(k,"flex")} onClick={()=>cambiar(k,"flex")}/></td>
                 </tr>)}</tbody>
               </table>
-              <div style={{fontSize:"0.68rem",color:"#6b7280",marginTop:"6px"}}>Se imprime al marcar el armado, según la logística asignada al pedido. Los envíos por transporte cuentan como Tienda Nube / manuales.</div>
+              <div style={{fontSize:"0.68rem",color:"#6b7280",marginTop:"6px"}}>Se imprime al marcar el armado, según la logística asignada al pedido. Flex imprime solo cuando tiene más de 1 bulto. Los envíos por transporte cuentan como Tienda Nube / manuales.</div>
             </div>;
           })()}
           {/* Lista armadores */}
@@ -9348,7 +9349,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
     const ts=new Date().toISOString();
     // Etiquetas Umpapel: TN y manuales siempre; Flex solo si tiene más de 1 bulto.
     // Se imprimen UNA vez al armar; al editar un armado solo se reimprime si cambió la cantidad de bultos.
-    const debeEtiq=debeImprimirEtiquetaAuto(configExpedicion,envio);
+    const debeEtiq=debeImprimirEtiquetaAuto(configExpedicion,envio,bultos);
     const imprime=debeEtiq&&(!esEdit||bultos!==(envio.bultos||1));
     let etiq;                       // undefined = no se toca el registro
     if(imprime)etiq=mkEtiqImpresa(envio,bultos,sesion,esEdit);
@@ -9613,7 +9614,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
     const item=scanPendiente;
     const bultos=bultosSel;
     const esEdit=modoEdicion;
-    if(!item._isColecta&&!window.confirm("¿Confirmás que son "+bultos+" bulto"+(bultos!==1?"s":"")+"?"+(debeImprimirEtiquetaAuto(configExpedicion,item)?"\n\nSe van a imprimir "+(esEdit&&bultos===(item.bultos||1)?"0 etiquetas (no cambió la cantidad)":bultos+" etiqueta"+(bultos!==1?"s":""))+".":"")))return;
+    if(!item._isColecta&&!window.confirm("¿Confirmás que son "+bultos+" bulto"+(bultos!==1?"s":"")+"?"+(debeImprimirEtiquetaAuto(configExpedicion,item,bultos)?"\n\nSe van a imprimir "+(esEdit&&bultos===(item.bultos||1)?"0 etiquetas (no cambió la cantidad)":bultos+" etiqueta"+(bultos!==1?"s":""))+".":"")))return;
     const ctrl=controladorSel||null;
     setScanPendiente(null);setModoEdicion(false);
     if(item._isColecta){
@@ -9798,7 +9799,7 @@ function VistaExpedicion({envios,setEnvios,colectas=[],setColectas,sesion,lc,con
                 <button onClick={()=>setBultosSel(b=>Math.max(1,b-1))} style={{width:"38px",height:"38px",borderRadius:"8px",background:"#1a1f2e",border:"1px solid #374151",color:"#e5e7eb",fontSize:"1.3rem",cursor:"pointer"}}>−</button>
                 <span style={{fontSize:"1.8rem",fontWeight:900,color:"#e5e7eb",minWidth:"32px",textAlign:"center"}}>{bultosSel}</span>
                 <button onClick={()=>setBultosSel(b=>b+1)} style={{width:"38px",height:"38px",borderRadius:"8px",background:"#1a1f2e",border:"1px solid #374151",color:"#e5e7eb",fontSize:"1.3rem",cursor:"pointer"}}>+</button>
-                {(()=>{const auto=debeImprimirEtiquetaAuto(configExpedicion,scanPendiente);const n=auto?bultosSel:0;return !scanPendiente._isColecta&&<span style={{fontSize:"0.68rem",color:n>0?"#f59e0b":"#374151",marginLeft:"4px"}}>{impresionHabilitada?(n>0?"🖨 "+n+" etiqueta"+(n>1?"s":"")+" a imprimir":"sin etiqueta automática ("+(scanPendiente.trans||"sin logística")+(scanPendiente.origen==="ML"?", Flex":"")+")"):"impresión deshabilitada"}</span>;})()}
+                {(()=>{const auto=debeImprimirEtiquetaAuto(configExpedicion,scanPendiente,bultosSel);const n=auto?bultosSel:0;return !scanPendiente._isColecta&&<span style={{fontSize:"0.68rem",color:n>0?"#f59e0b":"#374151",marginLeft:"4px"}}>{impresionHabilitada?(n>0?"🖨 "+n+" etiqueta"+(n>1?"s":"")+" a imprimir":"sin etiqueta automática ("+(scanPendiente.trans||"sin logística")+(scanPendiente.origen==="ML"?(bultosSel<=1?", Flex de 1 bulto":", Flex"):"")+")"):"impresión deshabilitada"}</span>;})()}
               </div>}
               {/* Selector de controlador — permite cambiar el ya seleccionado en fila 1 */}
               {listaControladores.length>0&&(
