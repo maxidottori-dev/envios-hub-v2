@@ -7317,7 +7317,7 @@ function debeImprimirEtiquetaAuto(cfg,envio){
   if(r)return esFlex?!!r.flex:!!r.noFlex;
   return !esFlex;
 }
-function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=false}){
+function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},cfgEstado="",guardarConfig=()=>{},esAdmin=false}){
   const [usuarios,setUsuarios]=useState([]);
   const [loading,setLoading]=useState(true);
   const [form,setForm]=useState({usuario:"",password:"",rol:"colaborador",logistica:"",alias:"",armadorId:"",esChofer:false,activo:true});
@@ -7741,6 +7741,16 @@ function TabUsuarios({lc,configExpedicion={},setConfigExpedicion=()=>{},esAdmin=
               onKeyDown={e=>{if(e.key==="Enter")agregarArmador();}}
               placeholder="Nombre del armador..." style={{...S.input,flex:1}}/>
             <button onClick={agregarArmador} style={{...S.btn(true),background:"linear-gradient(135deg,#6366f1,#8b5cf6)",whiteSpace:"nowrap"}}>+ Agregar</button>
+          </div>
+          {/* Guardar configuración de Expedición */}
+          <div style={{display:"flex",alignItems:"center",gap:"12px",marginTop:"1rem",paddingTop:"0.85rem",borderTop:"1px solid #252d40"}}>
+            <button onClick={guardarConfig} disabled={cfgEstado!=="pendiente"&&cfgEstado!=="error"}
+              style={{...S.btn(true),background:(cfgEstado==="pendiente"||cfgEstado==="error")?"linear-gradient(135deg,#10b981,#059669)":"#1f2937",opacity:(cfgEstado==="pendiente"||cfgEstado==="error")?1:0.6,whiteSpace:"nowrap"}}>
+              {cfgEstado==="guardando"?"Guardando…":"💾 Guardar cambios"}
+            </button>
+            <span style={{fontSize:"0.75rem",color:cfgEstado==="error"?"#f87171":cfgEstado==="pendiente"?"#f59e0b":"#6b7280"}}>
+              {cfgEstado==="pendiente"?"Hay cambios sin guardar (se guardan solos en 2 segundos)":cfgEstado==="guardando"?"Guardando…":cfgEstado==="guardado"?"✓ Cambios guardados":cfgEstado==="error"?"⚠ No se pudo guardar. Probá de nuevo":"Sin cambios"}
+            </span>
           </div>
 
         </div>
@@ -13372,18 +13382,25 @@ export default function App(){
   },[sesion?.rol,puedeSuscribir]);
   const cfgSaveTimerRef=useRef(null);
   const cfgPendingRef=useRef(null);
+  const [cfgEstado,setCfgEstado]=useState(""); // "" | "pendiente" | "guardando" | "guardado" | "error"
+  const guardarCfgAhora=useCallback(()=>{
+    if(cfgSaveTimerRef.current){clearTimeout(cfgSaveTimerRef.current);cfgSaveTimerRef.current=null;}
+    const datos=cfgPendingRef.current;
+    if(!datos){setCfgEstado("guardado");return Promise.resolve();}
+    setCfgEstado("guardando");
+    return setDoc(doc(db,"config","expedicion"),datos).then(()=>{cfgPendingRef.current=null;setCfgEstado("guardado");}).catch(e=>{console.error(e);setCfgEstado("error");});
+  },[]);
   const setConfigExpedicion=useCallback((updater)=>{
     setConfigExpedicionLocal(prev=>{
       const next=typeof updater==="function"?updater(prev):updater;
-      // Debounce: actualiza React state inmediatamente, escribe a Firestore después de 600ms de inactividad
+      // Se guarda solo a los 2 s de inactividad, o al instante con el botón "Guardar cambios"
       cfgPendingRef.current=next;
+      setCfgEstado("pendiente");
       if(cfgSaveTimerRef.current)clearTimeout(cfgSaveTimerRef.current);
-      cfgSaveTimerRef.current=setTimeout(()=>{
-        if(cfgPendingRef.current)setDoc(doc(db,"config","expedicion"),cfgPendingRef.current).catch(console.error);
-      },600);
+      cfgSaveTimerRef.current=setTimeout(()=>{guardarCfgAhora();},2000);
       return next;
     });
-  },[]);
+  },[guardarCfgAhora]);
 
   const [toast,setToast]=useState("");
   const mostrarToast=msg=>{setToast(msg);setTimeout(()=>setToast(""),2500);};
@@ -14042,7 +14059,7 @@ export default function App(){
         {tab==="ctasctes"       &&<TabCtasCtes       envios={envios} lc={lc} sesion={sesion} pagosInicial={pagosCC} facturaClientes={facturaClientes} setFacturaCliente={setFacturaCliente}/>}
         {tab==="clientes"       &&<TabClientes       envios={envios} lc={lc} pagosCC={pagosCC} facturaClientes={facturaClientes} setFacturaCliente={setFacturaCliente} sesion={sesion}/>}
         {tab==="localidades" &&<TabLocalidades cpExtra={cpExtra} setCpExtra={setCpExtra}/>}
-        {tab==="usuarios"   &&<TabUsuarios lc={lc} setLc={setLcPersist} configExpedicion={configExpedicion} setConfigExpedicion={setConfigExpedicion} esAdmin={esAdmin}/>}
+        {tab==="usuarios"   &&<TabUsuarios lc={lc} setLc={setLcPersist} configExpedicion={configExpedicion} setConfigExpedicion={setConfigExpedicion} cfgEstado={cfgEstado} guardarConfig={guardarCfgAhora} esAdmin={esAdmin}/>}
         {tab==="expedicion" &&<VistaExpedicion envios={envios} setEnvios={setEnvios} colectas={colectas} setColectas={setColectas} sesion={sesion} lc={lc} configExpedicion={configExpedicion} esAdmin={esAdmin} otrosPedidos={otrosPedidos}/>}
         {tab==="statsarmado"   &&<TabStatsArmado configExpedicion={configExpedicion} setConfigExpedicion={setConfigExpedicion} esAdmin={esAdmin}/>}
         {tab==="consultaarmado"&&<TabConsultaArmado esAdmin={esAdmin}/>}
